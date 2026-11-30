@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { supabase } from "../../lib/supabase"
 import AdminGuard from "../../components/AdminGuard"
+import { Copy, Link as LinkIcon, FileText } from "lucide-react"
 
 export default function ParceirosPage() {
   const [loading, setLoading] = useState(false)
@@ -113,7 +114,7 @@ export default function ParceirosPage() {
   const copiarLink = (link: string) => {
     const urlCompleta = window.location.origin + link
     navigator.clipboard.writeText(urlCompleta)
-    alert("Link copiado!")
+    alert("Link copiado! Envie para o parceiro.")
   }
 
   const resumoParceiro = async (parceiro: any) => {
@@ -158,51 +159,76 @@ Repasse Parceiro: R$ ${repasse.toFixed(2)}
   return (
     <AdminGuard>
       <div className="p-4 max-w-7xl mx-auto">
-        <h1 className="text-2xl font-bold mb-6">Gestão de Parceiros</h1>
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold text-gray-800">Gestão de Parceiros (Revendas/Lojas)</h1>
+          <p className="text-sm text-gray-500">Cadastre aqui empresas parceiras que vendem produtos. Para parceiros que dão aulas, use a tela de "Profissionais".</p>
+        </div>
 
         {/* FORM */}
-        <div className="bg-white rounded-2xl shadow p-6 text-black mb-6">
-          <h2 className="text-xl font-bold mb-4">
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+          <h2 className="text-lg font-bold text-gray-800 mb-4 border-b pb-2">
             {editandoId ? "Editar Parceiro" : "Novo Parceiro"}
           </h2>
 
           <div className="grid md:grid-cols-2 gap-4">
-            <input className="input" placeholder="Nome" value={form.nome} onChange={e => setForm({ ...form, nome: e.target.value })} />
-            <input className="input" placeholder="Telefone" value={form.telefone} onChange={e => setForm({ ...form, telefone: e.target.value })} />
-            <input className="input" placeholder="Categoria" value={form.categoria} onChange={e => setForm({ ...form, categoria: e.target.value })} />
-            <input className="input" placeholder="Pix" value={form.pix} onChange={e => setForm({ ...form, pix: e.target.value })} />
-            <input className="input" type="number" placeholder="Comissão %" value={form.comissao} onChange={e => setForm({ ...form, comissao: e.target.value })} />
-            <select className="input" value={form.status} onChange={e => setForm({ ...form, status: e.target.value })}>
-              <option value="ativo">Ativo</option>
-              <option value="inativo">Inativo</option>
-            </select>
-            <textarea className="input md:col-span-2" rows={3} placeholder="Observação" value={form.observacao} onChange={e => setForm({ ...form, observacao: e.target.value })} />
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Nome / Razão Social</label>
+              <input className="input" placeholder="Ex: Loja Okinawa" value={form.nome} onChange={e => setForm({ ...form, nome: e.target.value })} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Telefone / CNPJ</label>
+              <input className="input" placeholder="(00) 00000-0000" value={form.telefone} onChange={e => setForm({ ...form, telefone: e.target.value })} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Categoria (Opcional)</label>
+              <input className="input" placeholder="Ex: Distribuidor, Loja" value={form.categoria} onChange={e => setForm({ ...form, categoria: e.target.value })} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Chave PIX</label>
+              <input className="input" placeholder="CPF, CNPJ, Email..." value={form.pix} onChange={e => setForm({ ...form, pix: e.target.value })} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Comissão CT (%)</label>
+              <input className="input" type="number" placeholder="10" value={form.comissao} onChange={e => setForm({ ...form, comissao: e.target.value })} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
+              <select className="input" value={form.status} onChange={e => setForm({ ...form, status: e.target.value })}>
+                <option value="ativo">Ativo</option>
+                <option value="inativo">Inativo</option>
+              </select>
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium text-gray-700 mb-1">Observação</label>
+              <textarea className="input" rows={2} placeholder="Anotações internas..." value={form.observacao} onChange={e => setForm({ ...form, observacao: e.target.value })} />
+            </div>
 
             {/* Código de acesso */}
-            <div className="md:col-span-2 border-t pt-3">
-              <label className="block font-semibold mb-1">Código de acesso do parceiro</label>
+            <div className="md:col-span-2 border-t pt-4 mt-2">
+              <label className="block font-semibold text-gray-800 mb-2">Link de Acesso (Painel do Parceiro)</label>
               <div className="flex gap-2">
-                <input className="input flex-1 bg-gray-100" readOnly placeholder="Clique em gerar" value={form.codigo_acesso || ""} />
-                <button type="button" onClick={gerarCodigo} className="bg-blue-500 text-white px-4 rounded">Gerar</button>
+                <input className="input flex-1 bg-gray-100 text-gray-500 cursor-not-allowed" readOnly placeholder="Clique em gerar link" value={form.codigo_acesso || ""} />
+                <button type="button" onClick={gerarCodigo} className="bg-blue-600 hover:bg-blue-700 text-white px-4 rounded font-medium transition">
+                  {form.codigo_acesso ? "Regerar" : "Gerar Link"}
+                </button>
               </div>
               {form.link_acesso && (
-                <div className="mt-2">
-                  <label className="block text-sm">Link de acesso</label>
-                  <div className="flex gap-2">
-                    <input className="input flex-1 bg-gray-100" readOnly value={window.location.origin + form.link_acesso} />
-                    <button type="button" onClick={() => copiarLink(form.link_acesso)} className="bg-green-600 text-white px-4 rounded">Copiar</button>
-                  </div>
+                <div className="mt-2 flex gap-2 items-center">
+                  <input className="input flex-1 bg-blue-50 text-blue-800" readOnly value={window.location.origin + form.link_acesso} />
+                  <button type="button" onClick={() => copiarLink(form.link_acesso)} className="bg-green-600 hover:bg-green-700 text-white px-4 py-3 rounded font-medium flex items-center gap-2 transition">
+                    <Copy size={18}/> Copiar
+                  </button>
                 </div>
               )}
             </div>
           </div>
 
           <div className="flex gap-3 mt-6">
-            <button onClick={salvar} className="btn">
-              {editandoId ? "Salvar Alterações" : "Salvar Parceiro"}
+            <button onClick={salvar} className="bg-red-600 hover:bg-red-700 text-white px-6 py-2 rounded-lg font-bold transition">
+              {editandoId ? "Salvar Alterações" : "Cadastrar Parceiro"}
             </button>
             {editandoId && (
-              <button onClick={() => { setEditandoId(null); setForm(vazio); }} className="btn cinza">
+              <button onClick={() => { setEditandoId(null); setForm(vazio); }} className="bg-gray-200 hover:bg-gray-300 text-gray-800 px-6 py-2 rounded-lg font-bold transition">
                 Cancelar
               </button>
             )}
@@ -210,47 +236,49 @@ Repasse Parceiro: R$ ${repasse.toFixed(2)}
         </div>
 
         {/* LISTA */}
-        <div className="bg-white rounded-2xl shadow overflow-auto">
-          <table className="w-full text-black">
-            <thead className="bg-gray-100">
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-auto">
+          <table className="w-full text-left">
+            <thead className="bg-gray-50 text-gray-600 text-sm border-b">
               <tr>
-                <th className="p-3 text-left">Nome</th>
-                <th className="p-3 text-left">Categoria</th>
-                <th className="p-3 text-left">Comissão</th>
-                <th className="p-3 text-left">Código</th>
-                <th className="p-3 text-left">Status</th>
-                <th className="p-3 text-left">Ações</th>
+                <th className="p-4">Nome</th>
+                <th className="p-4">Categoria</th>
+                <th className="p-4">Comissão CT</th>
+                <th className="p-4">Link de Acesso</th>
+                <th className="p-4">Status</th>
+                <th className="p-4">Ações</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr>
-                  <td colSpan={6} className="p-4 text-center">Carregando...</td>
-                </tr>
+                <tr><td colSpan={6} className="p-8 text-center text-gray-500">Carregando parceiros...</td></tr>
               ) : lista.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="p-4 text-center">Nenhum parceiro cadastrado</td>
-                </tr>
+                <tr><td colSpan={6} className="p-8 text-center text-gray-500">Nenhum parceiro (loja) cadastrado.</td></tr>
               ) : (
                 lista.map((item) => (
-                  <tr key={item.id} className="border-t">
-                    <td className="p-3">{item.nome}</td>
-                    <td className="p-3">{item.categoria || "-"}</td>
-                    <td className="p-3">{item.comissao}%</td>
-                    <td className="p-3">
+                  <tr key={item.id} className="border-t hover:bg-gray-50">
+                    <td className="p-4 font-semibold text-gray-800">{item.nome}</td>
+                    <td className="p-4 text-gray-600">{item.categoria || "-"}</td>
+                    <td className="p-4 font-medium text-gray-800">{item.comissao}%</td>
+                    <td className="p-4">
                       {item.codigo_acesso ? (
-                        <button onClick={() => copiarLink(item.link_acesso)} className="text-blue-600 underline text-sm">
-                          {item.codigo_acesso} (copiar link)
+                        <button onClick={() => copiarLink(item.link_acesso)} className="text-blue-600 hover:text-blue-800 underline text-sm flex items-center gap-1">
+                          <LinkIcon size={14}/> {item.codigo_acesso}
                         </button>
                       ) : (
-                        <span className="text-gray-400">Não gerado</span>
+                        <span className="text-gray-400 text-sm">Não gerado</span>
                       )}
                     </td>
-                    <td className="p-3 capitalize">{item.status}</td>
-                    <td className="p-3 flex gap-2 flex-wrap">
-                      <button onClick={() => editar(item)} className="mini azul">Editar</button>
-                      <button onClick={() => resumoParceiro(item)} className="mini verde">Relatório</button>
-                      <button onClick={() => apagar(item.id)} className="mini vermelho">Apagar</button>
+                    <td className="p-4">
+                      <span className={`px-2 py-1 rounded text-xs font-bold ${item.status === 'ativo' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                        {item.status.toUpperCase()}
+                      </span>
+                    </td>
+                    <td className="p-4 flex gap-2 flex-wrap">
+                      <button onClick={() => editar(item)} className="bg-blue-100 text-blue-700 hover:bg-blue-200 px-3 py-1 rounded text-sm font-medium transition">Editar</button>
+                      <button onClick={() => resumoParceiro(item)} className="bg-green-100 text-green-700 hover:bg-green-200 px-3 py-1 rounded text-sm font-medium transition flex items-center gap-1">
+                        <FileText size={14}/> Relatório
+                      </button>
+                      <button onClick={() => apagar(item.id)} className="bg-red-100 text-red-700 hover:bg-red-200 px-3 py-1 rounded text-sm font-medium transition">Apagar</button>
                     </td>
                   </tr>
                 ))
@@ -260,13 +288,8 @@ Repasse Parceiro: R$ ${repasse.toFixed(2)}
         </div>
 
         <style jsx>{`
-          .input { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 10px; }
-          .btn { background: red; color: white; padding: 12px 18px; border-radius: 10px; }
-          .cinza { background: #666; }
-          .mini { color: white; padding: 7px 10px; border-radius: 8px; font-size: 12px; }
-          .azul { background: #2563eb; }
-          .verde { background: #16a34a; }
-          .vermelho { background: #dc2626; }
+          .input { width: 100%; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; outline: none; transition: border 0.2s; }
+          .input:focus { border-color: #dc2626; ring: 1px solid #fecaca; }
         `}</style>
       </div>
     </AdminGuard>

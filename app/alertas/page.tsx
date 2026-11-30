@@ -25,22 +25,27 @@ export default function Alertas() {
     "🟠 Vence em 2 dias": [],
     "🟡 Vence em 5 dias": []
   })
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     carregarAlertas()
   }, [])
 
   async function carregarAlertas() {
+    setLoading(true)
+    
+    // Pega a data de hoje no fuso do Brasil, forçando o formato YYYY-MM-DD
     const hoje = new Date()
-    hoje.setHours(0, 0, 0, 0)
+    const hojeStr = hoje.toLocaleDateString('en-CA') // Retorna YYYY-MM-DD
 
     const { data: mensalidades, error } = await supabase
       .from("mensalidades")
-      .select(`*, alunos ( id, nome, menor, responsavel_nome, whatsapp, whatsapp_responsavel )`)
+      .select(`id, vencimento, valor, ultimo_aviso_enviado, alunos ( id, nome, menor, responsavel_nome, whatsapp, whatsapp_responsavel )`)
       .eq("status", "pendente")
 
     if (error) {
       console.error("Erro ao buscar mensalidades:", error)
+      setLoading(false)
       return
     }
 
@@ -56,19 +61,32 @@ export default function Alertas() {
       const aluno = mensalidade.alunos as any
       if (!aluno) return
 
-      const vencimento = new Date(mensalidade.vencimento + "T12:00:00")
-      vencimento.setHours(0, 0, 0, 0)
-      const diffEmDias = Math.floor((vencimento.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24))
+      // CRUCIAL: Vamos comparar strings de data "YYYY-MM-DD" para evitar bugs de fuso horário
+      // O vencimento no banco já vem como "YYYY-MM-DD" ou "YYYY-MM-DD T00:00:00"
+      const vencimentoStr = mensalidade.vencimento.split("T")[0]
+      
+      // Criamos as datas forçando o horário de meio-dia para não ter erro de fuso
+      const d1 = new Date(hojeStr + "T12:00:00")
+      const d2 = new Date(vencimentoStr + "T12:00:00")
+      
+      // A diferença em dias é exata
+      const diffEmDias = Math.round((d2.getTime() - d1.getTime()) / (1000 * 60 * 60 * 24))
 
-      // Agora filtramos para mostrar SÓ quem está atrasado ou vence nos próximos 5 dias
+      // O diffEmDias agora será:
+      // Ex: Se hoje é dia 30 e venceu dia 25, d2 - d1 = -5 (atraso de 5 dias)
+      // Ex: Se hoje é dia 30 e vence dia 30, d2 - d1 = 0 (vence hoje)
+      // Ex: Se hoje é dia 30 e vence dia 02/12, d2 - d1 = 2 (vence em 2 dias)
+      
       let grupo = null
+      // Se a data de vencimento for mais antiga (atraso)
       if (diffEmDias <= -5) grupo = "🚫 Bloqueio (Mais de 5 dias atrasado)"
-      else if (diffEmDias <= -2) grupo = "🚨 Atrasado 2 a 4 dias"
+      else if (diffEmDias <= -2 && diffEmDias > -5) grupo = "🚨 Atrasado 2 a 4 dias"
+      
+      // Se for hoje ou futuro
       else if (diffEmDias === 0) grupo = "🔴 Vence hoje"
       else if (diffEmDias === 2) grupo = "🟠 Vence em 2 dias"
       else if (diffEmDias === 5) grupo = "🟡 Vence em 5 dias"
 
-      // Se não estiver nos grupos acima, ignora (não mostra as mensalidades de dezembro, janeiro, etc)
       if (grupo) {
         let telefoneContato = aluno.menor ? aluno.whatsapp_responsavel : aluno.whatsapp
         if (!telefoneContato) telefoneContato = aluno.whatsapp
@@ -79,7 +97,7 @@ export default function Alertas() {
           aluno_menor: aluno.menor,
           responsavel_nome: aluno.responsavel_nome,
           telefone: telefoneContato || "Não informado",
-          vencimento: mensalidade.vencimento,
+          vencimento: vencimentoStr,
           valor: Number(mensalidade.valor),
           diasDiferenca: diffEmDias,
           jaAvisado: !!mensalidade.ultimo_aviso_enviado,
@@ -89,6 +107,7 @@ export default function Alertas() {
     })
 
     setAlertas(novosGrupos)
+    setLoading(false)
   }
 
   async function enviarWhatsApp(item: AlertaItem) {
@@ -105,14 +124,17 @@ export default function Alertas() {
     
     let mensagem = ""
 
+    // Ajuste para números negativos (atraso) na frase
+    const diasAtraso = Math.abs(item.diasDiferenca)
+
     if (item.diasDiferenca === 5) {
-      mensagem = `Olá, ${nomeSaudacao}, tudo bem? 🥋\n\nPassando para lembrar que a mensalidade ${sujeitoMensalidade} de R$ ${valorFormatado} vence no dia ${dataFormatada} (daqui a 5 dias)!\n\nPara manter tudo em dia...`
+      mensagem = `Olá, ${nomeSaudacao}, tudo bem? 🥋\n\nPassando para lembrar que a mensalidade ${sujeitoMensalidade} de R$ ${valorFormatado} vence no dia ${dataFormatada} (daqui a 5 dias)!\n\nPara manter tudo em dia, você pode realizar o pagamento via Pix. Qualquer dúvida, estamos à disposição!`
     } else if (item.diasDiferenca === 2) {
-      mensagem = `Olá, ${nomeSaudacao}! Tudo bem? 😊\n\nO vencimento está se aproximando! Daqui a 2 dias (dia ${dataFormatada}) vence a mensalidade ${sujeitoMensalidade}...`
+      mensagem = `Olá, ${nomeSaudacao}! Tudo bem? 😊\n\nO vencimento está se aproximando! Daqui a 2 dias (dia ${dataFormatada}) vence a mensalidade ${sujeitoMensalidade} de R$ ${valorFormatado}.\n\nAgradecemos a atenção!`
     } else if (item.diasDiferenca === 0) {
-      mensagem = `Olá, ${nomeSaudacao}! Passando para lembrar que a mensalidade ${sujeitoMensalidade} vence hoje, ${dataFormatada}! 🥋\n\nPedimos que...`
+      mensagem = `Olá, ${nomeSaudacao}! Passando para lembrar que a mensalidade ${sujeitoMensalidade} de R$ ${valorFormatado} vence hoje, ${dataFormatada}! 🥋\n\nPedimos que realize o pagamento para evitar bloqueios. Obrigado!`
     } else {
-      mensagem = `Olá, ${nomeSaudacao}! Tudo bem?\n\nIdentificamos que a mensalidade ${sujeitoMensalidade} de R$ ${valorFormatado} do CT Okinawa está em aberto desde o dia ${dataFormatada}.\n\nPedimos que...`
+      mensagem = `Olá, ${nomeSaudacao}! Tudo bem?\n\nIdentificamos que a mensalidade ${sujeitoMensalidade} de R$ ${valorFormatado} do CT Okinawa está em aberto desde o dia ${dataFormatada} (${diasAtraso} dias de atraso).\n\nPedimos que regularize o quanto antes para que o aluno não seja bloqueado. Obrigado!`
     }
 
     const url = `https://wa.me/${numeroLimpo}?text=${encodeURIComponent(mensagem)}`
@@ -131,7 +153,9 @@ export default function Alertas() {
       </h1>
       <p className="text-gray-500 mb-6">Apenas mensalidades atrasadas ou a vencer nos próximos 5 dias. Total de <b>{totalPendencias}</b> em alerta.</p>
       
-      {Object.entries(alertas).map(([titulo, itens]) => {
+      {loading && <p className="text-center py-10">Buscando alertas...</p>}
+
+      {!loading && Object.entries(alertas).map(([titulo, itens]) => {
         if (itens.length === 0) return null;
         
         return (
@@ -175,7 +199,7 @@ export default function Alertas() {
         )
       })}
       
-      {totalPendencias === 0 && (
+      {!loading && totalPendencias === 0 && (
         <p className="text-center text-gray-500 py-10">Nenhuma mensalidade vencendo nos próximos dias. Tudo tranquilo! 🎉</p>
       )}
     </div>

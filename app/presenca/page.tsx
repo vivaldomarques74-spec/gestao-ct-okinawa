@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { supabase } from "../../lib/supabase";
+import { AlertCircle, CheckCircle2 } from "lucide-react";
 
 export default function PresencaPage() {
   const [codigo, setCodigo] = useState("");
@@ -17,22 +18,27 @@ export default function PresencaPage() {
   async function entrar() {
     if (!codigo.trim()) return alert("Digite o código do professor");
     setLoading(true);
+    
     const { data, error } = await supabase
-      .from("professores")
+      .from("profissionais")
       .select("*")
       .eq("codigo_acesso", codigo.trim())
       .maybeSingle();
+      
     if (error || !data) {
       alert("Código inválido");
       setLoading(false);
       return;
     }
-    setProfessor(data);
+    
+    setProfessor({ ...data, nome: data.nome_completo });
+    
     const { data: turmasData } = await supabase
       .from("turmas")
       .select("*")
       .eq("professor_id", data.id)
       .eq("status", "ativo");
+      
     setTurmas(turmasData || []);
     setLoading(false);
   }
@@ -53,6 +59,8 @@ export default function PresencaPage() {
       const vencimento = new Date(m.vencimento);
       vencimento.setHours(0, 0, 0, 0);
       const diffEmDias = Math.floor((hoje.getTime() - vencimento.getTime()) / (1000 * 60 * 60 * 24));
+      
+      // Bloqueia se estiver atrasado a mais de 5 dias
       if (diffEmDias > 5) return true;
     }
     return false;
@@ -88,7 +96,7 @@ export default function PresencaPage() {
       .select("*")
       .eq("turma_id", turma.id)
       .eq("data_aula", hojeStr)
-      .eq("status", "pendente"); // Só mostra se ainda não compareceu
+      .eq("status", "pendente");
 
     const listaExperimental = (experimentais || []).map((exp: any) => ({
       id: exp.id,
@@ -112,22 +120,29 @@ export default function PresencaPage() {
     if (presentesIds.size === 0 && alunos.length > 0) {
       if (!confirm("Nenhum aluno selecionado. Deseja continuar?")) return;
     }
+    
     setSalvando(true);
     const hoje = new Date().toISOString().slice(0, 10);
     const hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+    let bloqueados = 0;
+    let salvos = 0;
 
     for (const item of presentesIds) {
       const alunoObj = alunos.find(a => a.id === item);
       if (!alunoObj) continue;
 
       if (alunoObj.isExperimental) {
-        // Atualiza o status para "compareceu" (Ele vai pra aba de cobrança no sistema)
         await supabase.from("aulas_experimentais").update({ status: "compareceu" }).eq("id", item);
+        salvos++;
       } else {
+        // Verifica o bloqueio financeiro
         const bloqueado = await verificarBloqueioFinanceiro(item);
+        
         if (bloqueado) {
-          alert(`❌ ALUNO BLOQUEADO!\n\n${alunoObj.nome} está com pendências financeiras.`);
-          continue;
+          // Se estiver bloqueado, NÃO salva a presença
+          bloqueados++;
+          continue; // Pula para o próximo aluno
         }
 
         await supabase.from("presencas").upsert({
@@ -138,10 +153,16 @@ export default function PresencaPage() {
           hora: hora,
           status: "presente"
         }, { onConflict: "aluno_id, turma_id, data" });
+        salvos++;
       }
     }
     
-    alert("Presenças salvas com sucesso!");
+    if (bloqueados > 0) {
+      alert(`⚠️ ATENÇÃO!\n\n${bloqueados} aluno(s) NÃO tiveram a presença salva por estarem com mensalidades atrasadas há mais de 5 dias.\n\nEles devem regularizar na secretaria.`);
+    } else if (salvos > 0) {
+      alert("✅ Presenças salvas com sucesso!");
+    }
+
     setSalvando(false);
     await abrirTurma(turmaSelecionada);
   }
@@ -170,46 +191,56 @@ export default function PresencaPage() {
   );
 
   return (
-    <div className="min-h-screen bg-white p-4">
-      <div className="max-w-md mx-auto">
+    <div className="min-h-screen bg-gray-50 p-4">
+      <div className="max-w-md mx-auto bg-white rounded-xl shadow-lg p-6">
         <h1 className="text-3xl font-bold text-red-600 text-center mb-6">CT OKINAWA</h1>
+        
         {!professor ? (
           <>
-            <input
-              className="w-full p-4 border rounded-xl"
-              placeholder="Código do professor"
-              value={codigo}
-              onChange={e => setCodigo(e.target.value)}
-            />
+            <div className="mb-4">
+              <label className="block text-sm font-semibold text-gray-600 mb-2">Código de Acesso</label>
+              <input
+                className="w-full p-4 border border-gray-300 rounded-xl text-lg text-center tracking-widest font-bold"
+                placeholder="0000"
+                value={codigo}
+                onChange={e => setCodigo(e.target.value)}
+                maxLength={4}
+              />
+            </div>
             <button
               onClick={entrar}
-              className="w-full mt-3 bg-red-600 text-white p-4 rounded-xl font-bold"
+              className="w-full bg-red-600 text-white p-4 rounded-xl font-bold text-lg hover:bg-red-700 transition"
             >
-              {loading ? "Entrando..." : "ENTRAR"}
+              {loading ? "Entrando..." : "ENTRAR NO APP"}
             </button>
+            <p className="text-center text-gray-500 text-sm mt-4">Informe seu código de professor</p>
           </>
         ) : !turmaSelecionada ? (
           <>
-            <p className="text-center mb-4">Professor: <b>{professor.nome}</b></p>
+            <div className="flex justify-between items-center mb-6 border-b pb-4">
+              <p className="text-lg">Professor: <b>{professor.nome}</b></p>
+              <button onClick={sair} className="text-sm text-red-500 hover:underline">Sair</button>
+            </div>
+            <p className="text-gray-500 mb-3 text-sm">Selecione a turma:</p>
             <div className="space-y-3">
               {turmas.map(t => (
                 <button
                   key={t.id}
                   onClick={() => abrirTurma(t)}
-                  className="w-full bg-gray-100 p-4 rounded-xl text-left font-bold border"
+                  className="w-full bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 p-4 rounded-xl text-left font-bold transition"
                 >
                   {t.nome}
                 </button>
               ))}
+              {turmas.length === 0 && <p className="text-center text-gray-500 py-6">Nenhuma turma ativa vinculada a você.</p>}
             </div>
-            <button onClick={sair} className="w-full mt-4 border p-3 rounded-xl">Sair</button>
           </>
         ) : (
           <>
-            <button onClick={() => setTurmaSelecionada(null)} className="text-sm text-gray-500 mb-3">← Voltar</button>
-            <h2 className="text-2xl font-bold mb-3">{turmaSelecionada.nome}</h2>
+            <button onClick={() => setTurmaSelecionada(null)} className="text-sm text-gray-500 mb-3 hover:underline">← Voltar para turmas</button>
+            <h2 className="text-2xl font-bold mb-3 text-gray-800">{turmaSelecionada.nome}</h2>
             <input
-              className="w-full p-3 border rounded-xl mb-4"
+              className="w-full p-3 border border-gray-300 rounded-xl mb-4"
               placeholder="Pesquisar aluno..."
               value={busca}
               onChange={e => setBusca(e.target.value)}
@@ -232,14 +263,14 @@ export default function PresencaPage() {
                       type="checkbox"
                       checked={isPresente}
                       onChange={() => toggleAluno(aluno.id)}
-                      className="mr-3 w-5 h-5"
+                      className="mr-3 w-5 h-5 rounded text-red-600 focus:ring-red-500"
                     />
                     <div className="flex-1">
                       <div className="flex items-center gap-2">
-                        <p className="font-bold">{aluno.nome}</p>
+                        <p className="font-bold text-gray-800">{aluno.nome}</p>
                         {aluno.isExperimental && (
                           <span className="text-[10px] bg-purple-600 text-white px-2 py-0.5 rounded-full font-bold">
-                            AULA EXPERIMENTAL
+                            EXPERIMENTAL
                           </span>
                         )}
                       </div>
@@ -247,17 +278,24 @@ export default function PresencaPage() {
                         {aluno.isExperimental ? `WhatsApp: ${aluno.cpf}` : `CPF: ${aluno.cpf || "---"}`}
                       </p>
                     </div>
+                    {isPresente && !aluno.isExperimental && <CheckCircle2 size={20} className="text-green-600" />}
                   </label>
                 );
               })}
-              {alunos.length === 0 && <p className="text-gray-500 text-center py-4">Nenhum aluno matriculado ou agendado para esta turma hoje.</p>}
+              {alunos.length === 0 && <p className="text-gray-500 text-center py-6">Nenhum aluno matriculado nesta turma.</p>}
             </div>
+            
+            <div className="bg-blue-50 p-3 rounded-lg border border-blue-200 mb-4 flex items-start gap-2">
+              <AlertCircle size={20} className="text-blue-600 mt-0.5 shrink-0"/>
+              <p className="text-xs text-blue-800">Alunos com mais de 5 dias de atraso não terão a presença salva.</p>
+            </div>
+
             <button
               onClick={salvarMultiplasPresencas}
               disabled={salvando}
-              className="w-full bg-red-600 text-white p-3 rounded-xl font-bold disabled:opacity-50"
+              className="w-full bg-red-600 text-white p-4 rounded-xl font-bold text-lg disabled:opacity-50 hover:bg-red-700 transition"
             >
-              {salvando ? "Salvando..." : "Salvar Presenças"}
+              {salvando ? "Salvando..." : "SALVAR PRESENÇAS"}
             </button>
           </>
         )}

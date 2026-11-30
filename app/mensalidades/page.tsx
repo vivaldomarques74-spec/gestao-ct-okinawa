@@ -4,7 +4,7 @@ import { useState, useEffect } from "react"
 import { supabase } from "../../lib/supabase"
 import { calcularDescontosMensalidade } from "../../lib/descontos"
 import { calcularPagamento } from "../../lib/pagamentos"
-import { Lock, RefreshCw } from "lucide-react"
+import { Lock, RefreshCw, Users } from "lucide-react"
 
 export default function Mensalidades() {
   const [busca, setBusca] = useState("")
@@ -28,7 +28,14 @@ export default function Mensalidades() {
   useEffect(() => { carregarAlunos() }, [])
 
   async function carregarAlunos() {
-    const { data } = await supabase.from("alunos").select("*, escolas(nome, tipo_desconto, valor_desconto)").order("nome")
+    const { data } = await supabase
+      .from("alunos")
+      .select(`
+        *, 
+        escolas(nome, tipo_desconto, valor_desconto),
+        profissionais:parceiro_id ( nome_completo, vinculos_profissional ( tipo_vinculo, percentual_parceiro ) )
+      `)
+      .order("nome")
     setAlunos(data || [])
   }
 
@@ -199,7 +206,9 @@ export default function Mensalidades() {
     if ((formaPagamento === "Pix" || formaPagamento === "Cartão") && !codigoPagamento.trim()) return alert("⚠️ Insira o código de autorização da maquininha.")
     
     const { data: caixaTurno } = await supabase.from("caixa_turno").select("*").eq("status", "aberto").maybeSingle()
-    if (!caixaTurno) return alert("❌ Caixa não está aberto.")
+    const isParceiro100 = selecionado.parceiro_id && selecionado.profissionais?.vinculos_profissional?.[0]?.percentual_parceiro === 100
+    
+    if (!caixaTurno && !isParceiro100) return alert("❌ Caixa não está aberto.")
 
     setLoading(true)
     const mensalidadesParaPagar = pendentes.filter(m => selecionadasParaPagar.includes(m.id) && m.status === "pendente")
@@ -207,19 +216,55 @@ export default function Mensalidades() {
     const valorBaseTotal = mensalidadesParaPagar.reduce((acc, m) => acc + Number(m.valor_base || m.valor), 0)
 
     if (mensalidadesParaPagar.length > 0) {
-      await supabase.from("caixa").insert([{
-        caixa_turno_id: caixaTurno.id, tipo: "mensalidade", nome: `Mensalidade ${selecionado.nome}`,
-        valor: totalPago, 
-        valor_base: valorBaseTotal, 
-        forma_pagamento: formaPagamento,
-        tipo_cartao: formaPagamento === "Cartão" ? tipoCartao : null,
-        parcelas: formaPagamento === "Cartão" && tipoCartao === "Crédito" ? parcelas : null,
-        codigo_pagamento: codigoPagamento || null,
-        aluno_id: selecionado.id, data: new Date().toISOString(), cancelado: false,
-      }])
+      
+      let percentualParceiro = 0
+      if (selecionado.parceiro_id && selecionado.profissionais?.vinculos_profissional) {
+        const vinculo = selecionado.profissionais.vinculos_profissional.find((v: any) => v.tipo_vinculo === 'PARCEIRO')
+        if (vinculo) percentualParceiro = vinculo.percentual_parceiro || 0
+      }
+
+      const isAdministrativa = percentualParceiro === 100
+
+      if (!isAdministrativa && caixaTurno) {
+        await supabase.from("caixa").insert([{
+          caixa_turno_id: caixaTurno.id, tipo: "mensalidade", nome: `Mensalidade ${selecionado.nome}`,
+          valor: totalPago, 
+          valor_base: valorBaseTotal, 
+          forma_pagamento: formaPagamento,
+          tipo_cartao: formaPagamento === "Cartão" ? tipoCartao : null,
+          parcelas: formaPagamento === "Cartão" && tipoCartao === "Crédito" ? parcelas : null,
+          codigo_pagamento: codigoPagamento || null,
+          aluno_id: selecionado.id, data: new Date().toISOString(), cancelado: false,
+        }])
+      }
 
       for (const m of mensalidadesParaPagar) {
-        await supabase.from("mensalidades").update({ status: "pago", data_pagamento: new Date().toISOString() }).eq("id", m.id)
+        const valorPagoPorMensalidade = Number(m.valor)
+        let valorParceiro = 0
+        let valorCt = valorPagoPorMensalidade
+
+        if (percentualParceiro > 0) {
+          valorParceiro = valorPagoPorMensalidade * (percentualParceiro / 100)
+          valorCt = valorPagoPorMensalidade - valorParceiro
+        }
+
+        await supabase.from("mensalidades").update({ 
+          status: "pago", 
+          data_pagamento: new Date().toISOString(),
+          percentual_parceiro_snapshot: percentualParceiro,
+          valor_parceiro: valorParceiro,
+          valor_ct: valorCt,
+          is_administrativa: isAdministrativa
+        }).eq("id", m.id)
+
+        if (percentualParceiro > 0 && !isAdministrativa) {
+          await supabase.from("repasses_parceiro").insert([{
+            parceiro_id: selecionado.parceiro_id,
+            mensalidade_id: m.id,
+            valor_repasse: valorParceiro,
+            status: "pendente"
+          }])
+        }
 
         const proxVenc = new Date(m.vencimento + "T12:00:00")
         proxVenc.setMonth(proxVenc.getMonth() + 1)
@@ -244,8 +289,12 @@ export default function Mensalidades() {
         }])
       }
 
-      gerarRecibo(selecionado, mensalidadesParaPagar, resultadoPagamento)
-      alert("✅ Pagamento realizado!")
+      // GERA RECIBO APENAS SE NÃO FOR 100% (PARCEIRO OU CT, RECEBE E EMITE RECIBO)
+      if (!isAdministrativa) {
+        gerarRecibo(selecionado, mensalidadesParaPagar, resultadoPagamento)
+      }
+      
+      alert(isAdministrativa ? "✅ Baixa Administrativa realizada! (Parceiro 100% - Sem recibo)" : "✅ Pagamento realizado e repasses gerados!")
     } else {
       alert("Nenhuma mensalidade válida para pagamento foi selecionada.")
     }
@@ -281,8 +330,8 @@ export default function Mensalidades() {
         ${descontoOuJuros !== 0 ? `<div><b>${descontoOuJuros > 0 ? 'Juros' : 'Desconto'}:</b> R$ ${Math.abs(descontoOuJuros).toFixed(2)}</div>` : ''}
         <div class="total"><b>Total pago:</b> R$ ${pagamentoInfo.valorFinal.toFixed(2)}</div>
         <div><b>Pagamento:</b> ${formaPagamento} ${formaPagamento === "Cartão" ? `- ${tipoCartao} ${parcelas}` : ""}</div>
-        ${pagamentoInfo.numParcelas > 1 ? `<div><b>Parcelas:</b> ${pagamentoInfo.numParcelas}x de R$ ${pagamentoInfo.valorParcela.toFixed(2)}</div>` : ''}
-        ${codigoPagamento ? `<div><b>Cód. Autorização:</b> ${codigoPagamento}</div>` : ''}
+        ${pagamentoInfo.numParcelas > 1 ? `<div><b>Parcelas:</b> ${pagamentoInfo.numParcelas}x de R$ ${pagamentoInfo.valorParcela.toFixed(2)}</div>` : ""}
+        ${codigoPagamento ? `<div><b>Cód. Autorização:</b> ${codigoPagamento}</div>` : ""}
         <hr/><div>Data do pagamento: ${new Date().toLocaleString()}</div>
         <div class="verse">"Confie no Senhor"<br/>Provérbios 3:5</div>
         <div class="center">Obrigado! 🙏</div>
@@ -394,7 +443,10 @@ export default function Mensalidades() {
         <div className="border rounded-lg p-2 max-h-150 overflow-y-auto">
           {alunosFiltrados.map(aluno => (
             <div key={aluno.id} className={`p-3 border-b cursor-pointer hover:bg-gray-100 ${selecionado?.id === aluno.id ? 'bg-red-50 border-l-4 border-red-500' : ''}`} onClick={() => selecionarAluno(aluno)}>
-              <p className="font-semibold">{aluno.nome}</p>
+              <div className="flex justify-between items-center">
+                <p className="font-semibold">{aluno.nome}</p>
+                {aluno.parceiro_id && <span className="bg-green-100 text-green-700 text-[10px] px-2 py-0.5 rounded font-bold uppercase">Parceiro</span>}
+              </div>
               <p className="text-xs text-gray-500">Nº Matrícula: {aluno.numero_matricula || "---"}</p>
               <p className="text-xs text-gray-500">CPF: {aluno.cpf || "---"}</p>
             </div>
@@ -403,7 +455,14 @@ export default function Mensalidades() {
 
         {selecionado && (
           <div className="border rounded-lg p-4">
-            <h2 className="font-bold text-xl mb-4">{selecionado.nome}</h2>
+            <div className="flex justify-between items-start mb-4">
+              <h2 className="font-bold text-xl">{selecionado.nome}</h2>
+              {selecionado.parceiro_id && (
+                <span className="bg-green-100 text-green-800 text-xs px-3 py-1 rounded-full font-bold flex items-center gap-1">
+                  <Users size={14}/> Carteira Parceiro
+                </span>
+              )}
+            </div>
             
             <div className="flex justify-between items-center border-b mb-4">
               <div className="flex gap-2">
@@ -495,6 +554,13 @@ export default function Mensalidades() {
                         <p className="font-bold text-blue-600">Parcelas: {resultadoPagamento.numParcelas}x de R$ {resultadoPagamento.valorParcela.toFixed(2)}</p>
                       )}
                     </div>
+                    
+                    {selecionado.parceiro_id && (
+                      <p className="text-xs text-green-700 bg-green-50 p-2 rounded mt-2 border border-green-200">
+                        <b>Atenção:</b> Aluno de Parceiro. O repasse de {selecionado.profissionais?.vinculos_profissional?.[0]?.percentual_parceiro || 0}% será gerado automaticamente.
+                      </p>
+                    )}
+
                     <button onClick={pagar} disabled={loading || selecionadasParaPagar.length === 0} className="w-full bg-red-600 text-white p-3 rounded mt-4 disabled:opacity-50 font-bold">Confirmar Pagamento</button>
                   </>
                 )}
@@ -507,7 +573,9 @@ export default function Mensalidades() {
                   <div key={m.id} className="p-3 rounded-lg border bg-white">
                     <div className="flex justify-between items-center mb-1">
                       <p className="font-semibold text-green-700">{formatarMesReferencia(m.vencimento)}</p>
-                      <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">Pago</span>
+                      <span className={`text-xs px-2 py-1 rounded ${m.is_administrativa ? 'bg-gray-100 text-gray-600' : 'bg-green-100 text-green-800'}`}>
+                        {m.is_administrativa ? "Administrativa" : "Pago"}
+                      </span>
                     </div>
                     <p className="text-xs text-gray-500">Pago em: {m.data_pagamento ? new Date(m.data_pagamento).toLocaleString() : "---"}</p>
                     <p className="text-sm font-medium mt-1">Valor: R$ {Number(m.valor).toFixed(2)}</p>

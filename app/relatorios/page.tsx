@@ -3,14 +3,18 @@
 import { useEffect, useState } from "react"
 import { supabase } from "../../lib/supabase"
 import AdminGuard from "../../components/AdminGuard"
-import { BarChart3, Printer } from "lucide-react"
+import { BarChart3, Printer, CheckCircle, RefreshCw, ShoppingCart, Users, MessageCircle, AlertTriangle } from "lucide-react"
 
 type Professor = { id: string; nome: string; comissao: number }
 type Movimentacao = { id: string; aluno_nome: string; turma_nome: string; data: string; tipo: string; valor_base: number; valor_comissao: number }
 type Presenca = { id: string; aluno_nome: string; turma_nome: string; data: string; status: string }
-type ParceiroVenda = { id: string; produto: string; valor: number; data: string }
 type ProfissionalSaude = { id: string; nome: string; especialidade: string; modelo_repasse: string; valor_repasse: number }
 type AtendimentoSaude = { id: string; paciente_nome: string; data: string; servico_nome: string; valor: number }
+
+type Parceiro = { id: string; nome_completo: string; percentual_parceiro: number }
+type Repasse = { id: string; mensalidade_id: string; valor_repasse: number; status: string; data_repasse: string | null; mensalidades: any }
+type ParceiroVenda = { id: string; produto: string; valor: number; data: string }
+type Inadimplente = { id: string; nome: string; whatsapp: string; vencimento: string; valor: number; dias_atraso: number }
 
 export default function RelatoriosPage() {
   const [aba, setAba] = useState("professores")
@@ -40,13 +44,22 @@ export default function RelatoriosPage() {
   const [alunosTurma, setAlunosTurma] = useState<any[]>([])
 
   // Parceiros
-  const [parceiros, setParceiros] = useState<any[]>([])
+  const [parceiros, setParceiros] = useState<Parceiro[]>([])
   const [parceiroSelecionado, setParceiroSelecionado] = useState("")
   const [dataInicioParceiro, setDataInicioParceiro] = useState("")
   const [dataFimParceiro, setDataFimParceiro] = useState("")
+  const [repasses, setRepasses] = useState<Repasse[]>([])
+  const [totalPendenteParceiro, setTotalPendenteParceiro] = useState(0)
+  const [totalPagoParceiro, setTotalPagoParceiro] = useState(0)
+  const [loadingParceiro, setLoadingParceiro] = useState(false)
+  
   const [vendasParceiro, setVendasParceiro] = useState<ParceiroVenda[]>([])
   const [totalVendasParceiro, setTotalVendasParceiro] = useState(0)
-  const [loadingParceiro, setLoadingParceiro] = useState(false)
+  const [loadingVendas, setLoadingVendas] = useState(false)
+
+  // Inadimplentes
+  const [inadimplentes, setInadimplentes] = useState<Inadimplente[]>([])
+  const [loadingInadimplentes, setLoadingInadimplentes] = useState(false)
 
   // SAÚDE
   const [profissionaisSaude, setProfissionaisSaude] = useState<ProfissionalSaude[]>([])
@@ -58,7 +71,7 @@ export default function RelatoriosPage() {
   const [loadingSaude, setLoadingSaude] = useState(false)
 
   // BALANÇO MENSAL
-  const [mesBalanco, setMesBalanco] = useState(new Date().toISOString().slice(0, 7)) // YYYY-MM
+  const [mesBalanco, setMesBalanco] = useState(new Date().toISOString().slice(0, 7))
   const [balanco, setBalanco] = useState({ receitas: 0, despesas: 0, detalheReceitas: [] as any[], detalheDespesas: [] as any[] })
   const [loadingBalanco, setLoadingBalanco] = useState(false)
 
@@ -85,35 +98,63 @@ export default function RelatoriosPage() {
   }, [turmaSelecionada])
 
   useEffect(() => {
-    if (aba === "parceiros" && parceiroSelecionado && dataInicioParceiro && dataFimParceiro) carregarRelatorioParceiro()
+    if (aba === "parceiros" && parceiroSelecionado && dataInicioParceiro && dataFimParceiro) {
+      carregarRelatorioParceiro()
+      carregarVendasParceiro()
+    }
   }, [parceiroSelecionado, dataInicioParceiro, dataFimParceiro, aba])
+
+  useEffect(() => {
+    if (aba === "inadimplentes") carregarInadimplentes()
+  }, [aba])
 
   useEffect(() => {
     if (aba === "balanco") carregarBalanco()
   }, [aba, mesBalanco])
 
   async function carregarDadosBase() {
-    const { data: profs } = await supabase.from("professores").select("*").eq("status", "ativo")
-    setProfessores(profs || [])
+    // NOVO: Buscar professores da tabela unificada profissionais
+    const { data: profs } = await supabase
+      .from("profissionais")
+      .select(`id, nome_completo, vinculos_profissional!inner (*)`)
+      .eq("vinculos_profissional.tipo_vinculo", "PROFESSOR")
+      .eq("vinculos_profissional.ativo", true)
+      .order("nome_completo")
+
+    const professoresMapeados = (profs || []).map((p: any) => ({
+      id: p.id,
+      nome: p.nome_completo,
+      comissao: p.vinculos_profissional[0]?.percentual_professor || 0
+    }))
+    setProfessores(professoresMapeados)
+    
     const { data: turmasData } = await supabase.from("turmas").select("*, modalidades(nome)").eq("status", "ativo")
     setTurmasList(turmasData || [])
+    
     const { data: mods } = await supabase.from("modalidades").select("*").eq("status", "ativo")
     setModalidades(mods || [])
+    
     const { data: turmasCompletas } = await supabase.from("turmas").select("*, modalidades(*)").eq("status", "ativo")
     setTurmas(turmasCompletas || [])
-    const { data: pars } = await supabase.from("parceiros").select("*").eq("status", "ativo")
-    setParceiros(pars || [])
+    
+    const { data: pars } = await supabase
+      .from("profissionais")
+      .select(`id, nome_completo, vinculos_profissional!inner (*)`)
+      .eq("vinculos_profissional.tipo_vinculo", "PARCEIRO")
+      .eq("vinculos_profissional.ativo", true)
+    
+    const parceirosMapeados = (pars || []).map((p: any) => ({
+      id: p.id,
+      nome_completo: p.nome_completo,
+      percentual_parceiro: p.vinculos_profissional[0]?.percentual_parceiro || 0
+    }))
+    setParceiros(parceirosMapeados)
+    
     const { data: saude } = await supabase.from("profissionais_saude").select("*").eq("status", "ativo")
     setProfissionaisSaude(saude || [])
   }
 
-  async function carregarModalidadesTurmas() {
-    let query = supabase.from("turmas").select("*, modalidades(*)").eq("status", "ativo")
-    if (modalidadeSelecionada) query = query.eq("modalidade_id", modalidadeSelecionada)
-    const { data } = await query
-    setTurmas(data || [])
-  }
-
+  // --- FUNÇÕES DE PROFESSORES ---
   async function carregarRelatorioProfessor() {
     setLoadingProf(true)
     const { data: turmasProfessor } = await supabase.from("turmas").select("id, nome").eq("professor_id", professorSelecionado).eq("status", "ativo")
@@ -317,12 +358,15 @@ export default function RelatoriosPage() {
     const ultimoDia = new Date(Number(ano), Number(mes), 0).toISOString().split('T')[0] + "T23:59:59"
 
     const { data: receitas } = await supabase.from("caixa").select("*, alunos(nome)").eq("cancelado", false).gte("data", primeiroDia).lte("data", ultimoDia)
+    const { data: repassesMes } = await supabase.from("repasses_parceiro").select("valor_repasse").gte("created_at", primeiroDia).lte("created_at", ultimoDia)
     const { data: despesas } = await supabase.from("despesas").select("*").eq("status", "pago").gte("data_pagamento", `${ano}-${mes}-01`).lte("data_pagamento", new Date(Number(ano), Number(mes), 0).toISOString().split('T')[0])
 
-    const totalReceitas = (receitas || []).reduce((acc, curr) => acc + Number(curr.valor), 0)
+    const totalReceitasBrutas = (receitas || []).reduce((acc, curr) => acc + Number(curr.valor), 0)
+    const totalRepasses = (repassesMes || []).reduce((acc, curr) => acc + Number(curr.valor_repasse), 0)
+    const receitaLiquidaCT = Math.max(0, totalReceitasBrutas - totalRepasses)
     const totalDespesas = (despesas || []).reduce((acc, curr) => acc + Number(curr.valor), 0)
 
-    setBalanco({ receitas: totalReceitas, despesas: totalDespesas, detalheReceitas: receitas || [], detalheDespesas: despesas || [] })
+    setBalanco({ receitas: receitaLiquidaCT, despesas: totalDespesas, detalheReceitas: receitas || [], detalheDespesas: despesas || [] })
     setLoadingBalanco(false)
   }
 
@@ -352,11 +396,11 @@ export default function RelatoriosPage() {
       </style></head><body>
         <div class="header"><h1>CT OKINAWA</h1><p>Balanço Financeiro - ${nomeMes}</p></div>
         <div class="resumo">
-          <div class="box receita"><h3>Receitas</h3><h2>R$ ${balanco.receitas.toFixed(2)}</h2></div>
+          <div class="box receita"><h3>Receitas (Líquido CT)</h3><h2>R$ ${balanco.receitas.toFixed(2)}</h2></div>
           <div class="box despesa"><h3>Despesas</h3><h2>R$ ${balanco.despesas.toFixed(2)}</h2></div>
           <div class="box lucro"><h3>Resultado Líquido</h3><h2>R$ ${lucro.toFixed(2)}</h2></div>
         </div>
-        <h3>Detalhamento de Receitas</h3>
+        <h3>Detalhamento de Receitas (Bruto)</h3>
         <table>
           <thead><tr><th>Data</th><th>Descrição</th><th>Tipo</th><th>Valor</th></tr></thead>
           <tbody>
@@ -376,7 +420,7 @@ export default function RelatoriosPage() {
     w?.document.close()
   }
 
-  // --- OUTRAS FUNÇÕES (PRESENÇA, TURMAS, PARCEIROS) ---
+  // --- FUNÇÕES DE PRESENÇA E TURMAS ---
   async function carregarPresencas() {
     setLoadingPres(true)
     let query = supabase.from("presencas").select("*, alunos(nome), turmas(nome)").order("data", { ascending: false })
@@ -424,6 +468,13 @@ export default function RelatoriosPage() {
     w?.document.close()
   }
 
+  async function carregarModalidadesTurmas() {
+    let query = supabase.from("turmas").select("*, modalidades(*)").eq("status", "ativo")
+    if (modalidadeSelecionada) query = query.eq("modalidade_id", modalidadeSelecionada)
+    const { data } = await query
+    setTurmas(data || [])
+  }
+
   async function carregarAlunosPorTurma() {
     if (!turmaSelecionada) return
     const { data: matriculas } = await supabase.from("matriculas").select("alunos(id, nome, cpf, status)").eq("turma_id", turmaSelecionada).eq("status", "ativo")
@@ -435,35 +486,185 @@ export default function RelatoriosPage() {
     setAlunosTurma(alunos)
   }
 
-  async function carregarRelatorioParceiro() {
-    setLoadingParceiro(true)
-    const { data: vendas } = await supabase.from("caixa").select("*").eq("tipo", "venda").eq("parceiro_id", parceiroSelecionado).eq("cancelado", false).gte("data", `${dataInicioParceiro}T00:00:00`).lte("data", `${dataFimParceiro}T23:59:59`)
-    const lista = (vendas || []).map(v => ({ id: v.id, produto: v.descricao || v.nome || "Produto", valor: Number(v.valor), data: v.data }))
-    const total = lista.reduce((acc, v) => acc + v.valor, 0)
-    setVendasParceiro(lista)
-    setTotalVendasParceiro(total)
-    setLoadingParceiro(false)
-  }
-
-  function imprimirRelatorioParceiro() {
-    const parceiro = parceiros.find(p => p.id === parceiroSelecionado)
-    const w = window.open("", "", "width=800,height=600")
-    w?.document.write(`<html><head><title>Relatório Parceiro</title><style>table,th,td{border:1px solid #ccc;border-collapse:collapse;padding:8px}</style></head><body>
-    <h1>CT OKINAWA</h1><h2>Relatório de Vendas - Parceiro ${parceiro?.nome}</h2>
-    <p>Período: ${new Date(dataInicioParceiro).toLocaleDateString()} a ${new Date(dataFimParceiro).toLocaleDateString()}</p>
-    <table><thead><tr><th>Produto</th><th>Valor</th><th>Data</th></tr></thead><tbody>
-    ${vendasParceiro.map(v => `<tr><td>${v.produto}</td><td>R$ ${v.valor.toFixed(2)}</td><td>${new Date(v.data).toLocaleDateString()}</td></tr>`).join('')}
-    </tbody></table>
-    <h3>Total: R$ ${totalVendasParceiro.toFixed(2)}</h3>
-    <script>window.onload=()=>window.print()</script>
-    </body></html>`)
-    w?.document.close()
-  }
-
   function getModalidadeNome(turma: any): string {
     if (!turma.modalidades) return "?"
     if (Array.isArray(turma.modalidades)) return turma.modalidades[0]?.nome || "?"
     return turma.modalidades.nome || "?"
+  }
+
+  // --- LÓGICA NOVA DE PARCEIROS ---
+  async function carregarRelatorioParceiro() {
+    setLoadingParceiro(true)
+    const { data: repassesData } = await supabase
+      .from("repasses_parceiro")
+      .select(`
+        id, mensalidade_id, valor_repasse, status, data_repasse,
+        mensalidades (
+          valor, data_pagamento, vencimento,
+          alunos ( nome )
+        )
+      `)
+      .eq("parceiro_id", parceiroSelecionado)
+      .gte("created_at", `${dataInicioParceiro}T00:00:00`)
+      .lte("created_at", `${dataFimParceiro}T23:59:59`)
+      .order("created_at", { ascending: false })
+
+    const lista = repassesData || []
+    setRepasses(lista)
+
+    const pendente = lista.filter(r => r.status === "pendente").reduce((acc, r) => acc + Number(r.valor_repasse), 0)
+    const pago = lista.filter(r => r.status === "pago").reduce((acc, r) => acc + Number(r.valor_repasse), 0)
+
+    setTotalPendenteParceiro(pendente)
+    setTotalPagoParceiro(pago)
+    setLoadingParceiro(false)
+  }
+
+  async function darBaixaRepasse(id: string) {
+    if (!confirm("Confirmar que o PIX para o parceiro já foi realizado?")) return
+    await supabase.from("repasses_parceiro").update({ 
+      status: "pago", 
+      data_repasse: new Date().toISOString() 
+    }).eq("id", id)
+    carregarRelatorioParceiro()
+  }
+
+  async function carregarVendasParceiro() {
+    setLoadingVendas(true)
+    const { data: vendas } = await supabase.from("caixa").select("*").eq("tipo", "venda").eq("parceiro_id", parceiroSelecionado).eq("cancelado", false).gte("data", `${dataInicioParceiro}T00:00:00`).lte("data", `${dataFimParceiro}T23:59:59`)
+    
+    const lista = (vendas || []).map(v => ({ id: v.id, produto: v.descricao || v.nome || "Produto", valor: Number(v.valor), data: v.data }))
+    const total = lista.reduce((acc, v) => acc + v.valor, 0)
+    
+    setVendasParceiro(lista)
+    setTotalVendasParceiro(total)
+    setLoadingVendas(false)
+  }
+
+  function imprimirRelatorioParceiro() {
+    const parceiro = parceiros.find(p => p.id === parceiroSelecionado)
+    if (!parceiro) return
+
+    const dataInicioFormatada = new Date(dataInicioParceiro + "T12:00:00").toLocaleDateString('pt-BR')
+    const dataFimFormatada = new Date(dataFimParceiro + "T12:00:00").toLocaleDateString('pt-BR')
+    const totalGeral = totalPendenteParceiro + totalPagoParceiro
+
+    const w = window.open("", "", "width=900,height=800")
+    w?.document.write(`
+      <html><head><title>Relatório de Repasses - Parceiro</title>
+      <style>
+        @page { size: A4; margin: 15mm; }
+        body { font-family: Arial, Helvetica, sans-serif; color: #333; background: #fff; font-size: 10pt; margin: 0; padding: 0; }
+        .header { text-align: center; border-bottom: 2px solid #059669; padding-bottom: 5px; margin-bottom: 15px; }
+        .header h1 { font-size: 22px; color: #059669; margin: 0; }
+        .header p { font-size: 11px; color: #666; margin: 3px 0 0 0; }
+        .section-title { font-size: 13px; font-weight: bold; color: #059669; margin: 15px 0 10px 0; text-transform: uppercase; border-bottom: 1px solid #eee; padding-bottom: 3px; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+        thead { display: table-header-group; }
+        tr { page-break-inside: avoid; }
+        th { background: #f5f5f5; color: #333; padding: 6px; text-align: left; font-size: 9pt; border-bottom: 2px solid #ccc; }
+        td { padding: 6px; border-bottom: 1px solid #eee; font-size: 9pt; }
+        .total-table { font-weight: bold; text-align: right; font-size: 11pt; margin-bottom: 20px; page-break-inside: avoid; }
+        .total-table span { color: #059669; }
+        .recibo-box { border: 1px solid #059669; padding: 15px; border-radius: 5px; margin-top: 20px; background: #f0fdf4; page-break-inside: avoid; }
+        .recibo-text { line-height: 1.5; text-align: justify; font-size: 10pt; margin-bottom: 10px; }
+        .recibo-valor { font-size: 15px; font-weight: bold; text-align: center; margin: 10px 0; border-top: 1px dashed #ccc; border-bottom: 1px dashed #ccc; padding: 8px 0; }
+        .assinaturas { display: flex; justify-content: space-between; margin-top: 40px; page-break-inside: avoid; }
+        .assinatura-linha { text-align: center; width: 45%; }
+        .linha { border-top: 1px solid #000; margin-bottom: 5px; }
+        @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+      </style>
+      </head><body>
+        <div class="header"><h1>CT OKINAWA</h1><p>Relatório de Repasses de Mensalidades</p></div>
+        <div class="section-title">1. Detalhamento Financeiro</div>
+        <p><strong>Parceiro:</strong> ${parceiro.nome_completo} | <strong>Regra:</strong> ${parceiro.percentual_parceiro}% Parceiro / ${100 - parceiro.percentual_parceiro}% CT</p>
+        <p><strong>Período:</strong> ${dataInicioFormatada} a ${dataFimFormatada}</p>
+        <table>
+          <thead><tr><th>Data Pgto</th><th>Aluno</th><th>Valor Mensalidade</th><th>Repasse (${parceiro.percentual_parceiro}%)</th><th>Status</th></tr></thead>
+          <tbody>
+            ${repasses.map(r => `
+              <tr>
+                <td>${new Date(r.mensalidades?.data_pagamento).toLocaleDateString()}</td>
+                <td>${r.mensalidades?.alunos?.nome}</td>
+                <td>R$ ${Number(r.mensalidades?.valor).toFixed(2)}</td>
+                <td>R$ ${Number(r.valor_repasse).toFixed(2)}</td>
+                <td style="color: ${r.status === 'pago' ? 'green' : 'red'}; font-weight: bold;">${r.status.toUpperCase()}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        
+        <div class="total-table">
+          Total Pendente: <span style="color: #cc0000">R$ ${totalPendenteParceiro.toFixed(2).replace('.', ',')}</span><br/>
+          Total Pago: <span>R$ ${totalPagoParceiro.toFixed(2).replace('.', ',')}</span><br/>
+          Total Geral: R$ ${totalGeral.toFixed(2).replace('.', ',')}
+        </div>
+
+        <div class="section-title">2. Recibo de Repasse (Apenas se já pago)</div>
+        <div class="recibo-box">
+          <div class="recibo-text">Eu, <strong>${parceiro.nome_completo}</strong>, declaro para os devidos fins que recebi do <strong>CENTRO DE TREINAMENTO OKINAWA – CT OKINAWA</strong> a quantia de <strong>R$ ${totalPagoParceiro.toFixed(2).replace('.', ',')}</strong> referente aos repasses financeiros dos alunos da minha carteira no período supracitado.</div>
+          <div class="recibo-text" style="font-size: 9pt; color: #555;">Para clareza e comprovação, assino o presente recibo.</div>
+        </div>
+        
+        <div class="assinaturas">
+          <div class="assinatura-linha"><div class="linha"></div><p><strong>${parceiro.nome_completo}</strong></p><p style="font-size: 9px; color: #666;">Parceiro(a)</p></div>
+          <div class="assinatura-linha"><div class="linha"></div><p><strong>CT OKINAWA</strong></p><p style="font-size: 9px; color: #666;">Coordenação</p></div>
+        </div>
+        <script>window.onload = () => { setTimeout(() => { window.print(); setTimeout(() => window.close(), 500); }, 300); }</script>
+      </body></html>
+    `)
+    w?.document.close()
+  }
+
+  // --- INADIMPLENTES (OPÇÃO B) ---
+  async function carregarInadimplentes() {
+    setLoadingInadimplentes(true)
+    const hoje = new Date()
+    hoje.setHours(0, 0, 0, 0)
+
+    const { data: mensalidades } = await supabase
+      .from("mensalidades")
+      .select("*, alunos(nome, whatsapp)")
+      .eq("status", "pendente")
+      .lt("vencimento", hoje.toISOString().slice(0, 10))
+      .order("vencimento")
+
+    const lista = (mensalidades || []).map(m => {
+      const vencimento = new Date(m.vencimento + "T12:00:00")
+      const diffEmDias = Math.floor((hoje.getTime() - vencimento.getTime()) / (1000 * 60 * 60 * 24))
+      return {
+        id: m.aluno_id,
+        nome: m.alunos?.nome || "?",
+        whatsapp: m.alunos?.whatsapp || "",
+        vencimento: m.vencimento,
+        valor: Number(m.valor),
+        dias_atraso: diffEmDias
+      }
+    })
+
+    const agrupado = lista.reduce((acc, atual) => {
+      const existente = acc.find((i: any) => i.id === atual.id)
+      if (existente) {
+        existente.valor += atual.valor
+        if (atual.dias_atraso > existente.dias_atraso) existente.dias_atraso = atual.dias_atraso
+        if (atual.vencimento < existente.vencimento) existente.vencimento = atual.vencimento
+      } else {
+        acc.push(atual)
+      }
+      return acc
+    }, [] as Inadimplente[])
+
+    agrupado.sort((a, b) => b.dias_atraso - a.dias_atraso)
+    setInadimplentes(agrupado)
+    setLoadingInadimplentes(false)
+  }
+
+  function enviarCobrancaWhatsApp(nome: string, whatsapp: string, valor: number, diasAtraso: number) {
+    if (!whatsapp) return alert("Aluno sem WhatsApp cadastrado.")
+    const numeroLimpo = whatsapp.replace(/\D/g, "")
+    const mensagem = `Olá, *${nome}*! Tudo bem? Passando para lembrar que sua mensalidade no *CT Okinawa* está em atraso há *${diasAtraso} dias*, no valor de *R$ ${valor.toFixed(2).replace('.', ',')}*. Por favor, entre em contato para regularizar. Obrigado! 🙏`
+    const url = `https://wa.me/55${numeroLimpo}?text=${encodeURIComponent(mensagem)}`
+    window.open(url, "_blank")
   }
 
   return (
@@ -472,13 +673,74 @@ export default function RelatoriosPage() {
         <h1 className="text-2xl font-bold mb-6">Central de Relatórios</h1>
         
         <div className="flex gap-2 mb-6 border-b overflow-x-auto pb-2">
-          <button className={`px-4 py-2 whitespace-nowrap ${aba === "professores" ? "bg-red-600 text-white rounded-t" : "text-gray-600"}`} onClick={() => setAba("professores")}>Professores</button>
-          <button className={`px-4 py-2 whitespace-nowrap ${aba === "saude" ? "bg-teal-600 text-white rounded-t" : "text-gray-600"}`} onClick={() => setAba("saude")}>Profissionais de Saúde</button>
-          <button className={`px-4 py-2 whitespace-nowrap ${aba === "presenca" ? "bg-red-600 text-white rounded-t" : "text-gray-600"}`} onClick={() => setAba("presenca")}>Presença</button>
-          <button className={`px-4 py-2 whitespace-nowrap ${aba === "turmas" ? "bg-red-600 text-white rounded-t" : "text-gray-600"}`} onClick={() => setAba("turmas")}>Modalidades / Turmas</button>
-          <button className={`px-4 py-2 whitespace-nowrap ${aba === "parceiros" ? "bg-red-600 text-white rounded-t" : "text-gray-600"}`} onClick={() => setAba("parceiros")}>Parceiros</button>
-          <button className={`px-4 py-2 whitespace-nowrap font-bold flex items-center gap-1 ${aba === "balanco" ? "bg-teal-600 text-white rounded-t" : "text-gray-600 hover:bg-gray-100"}`} onClick={() => setAba("balanco")}><BarChart3 size={16}/> Balanço Mensal</button>
+          <button className={`px-4 py-2 whitespace-nowrap font-medium ${aba === "professores" ? "bg-red-600 text-white rounded-t" : "text-gray-600 hover:bg-gray-100 rounded-t"}`} onClick={() => setAba("professores")}>Professores</button>
+          <button className={`px-4 py-2 whitespace-nowrap font-medium ${aba === "saude" ? "bg-teal-600 text-white rounded-t" : "text-gray-600 hover:bg-gray-100 rounded-t"}`} onClick={() => setAba("saude")}>Saúde</button>
+          <button className={`px-4 py-2 whitespace-nowrap font-medium ${aba === "presenca" ? "bg-red-600 text-white rounded-t" : "text-gray-600 hover:bg-gray-100 rounded-t"}`} onClick={() => setAba("presenca")}>Presença</button>
+          <button className={`px-4 py-2 whitespace-nowrap font-medium ${aba === "turmas" ? "bg-red-600 text-white rounded-t" : "text-gray-600 hover:bg-gray-100 rounded-t"}`} onClick={() => setAba("turmas")}>Turmas</button>
+          <button className={`px-4 py-2 whitespace-nowrap font-medium ${aba === "parceiros" ? "bg-green-600 text-white rounded-t" : "text-gray-600 hover:bg-gray-100 rounded-t"}`} onClick={() => setAba("parceiros")}>Parceiros</button>
+          <button className={`px-4 py-2 whitespace-nowrap font-medium flex items-center gap-1 ${aba === "inadimplentes" ? "bg-orange-500 text-white rounded-t" : "text-gray-600 hover:bg-gray-100 rounded-t"}`} onClick={() => setAba("inadimplentes")}><AlertTriangle size={16}/> Inadimplentes</button>
+          <button className={`px-4 py-2 whitespace-nowrap font-bold flex items-center gap-1 ${aba === "balanco" ? "bg-teal-600 text-white rounded-t" : "text-gray-600 hover:bg-gray-100 rounded-t"}`} onClick={() => setAba("balanco")}><BarChart3 size={16}/> Balanço</button>
         </div>
+
+        {aba === "inadimplentes" && (
+          <div className="bg-white p-4 rounded-xl shadow">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2"><AlertTriangle className="text-orange-500"/> Alunos em Atraso</h2>
+              <button onClick={carregarInadimplentes} className="text-sm bg-gray-100 px-3 py-1 rounded font-medium hover:bg-gray-200 flex items-center gap-1">
+                <RefreshCw size={14}/> Atualizar Lista
+              </button>
+            </div>
+
+            {loadingInadimplentes ? (
+              <p className="text-center py-10">Buscando inadimplentes...</p>
+            ) : inadimplentes.length === 0 ? (
+              <p className="text-center py-8 text-green-600 font-bold">🎉 Nenhum aluno inadimplente no momento!</p>
+            ) : (
+              <>
+                <div className="bg-orange-50 border border-orange-200 p-3 rounded-lg mb-4 text-sm text-orange-800">
+                  <b>Total:</b> {inadimplentes.length} aluno(s) em atraso somando <b>R$ {inadimplentes.reduce((acc, i) => acc + i.valor, 0).toFixed(2)}</b>.
+                </div>
+                <div className="overflow-auto">
+                  <table className="w-full border-collapse">
+                    <thead className="bg-gray-100 text-left">
+                      <tr>
+                        <th className="p-3 border-b">Aluno</th>
+                        <th className="p-3 border-b">WhatsApp</th>
+                        <th className="p-3 border-b">Vencimento Mais Antigo</th>
+                        <th className="p-3 border-b">Dias em Atraso</th>
+                        <th className="p-3 border-b">Valor Devido</th>
+                        <th className="p-3 border-b">Ação</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {inadimplentes.map(i => (
+                        <tr key={i.id} className="hover:bg-gray-50 border-b">
+                          <td className="p-3 font-semibold text-gray-800">{i.nome}</td>
+                          <td className="p-3 text-gray-600">{i.whatsapp || "-"}</td>
+                          <td className="p-3">{new Date(i.vencimento + "T12:00:00").toLocaleDateString()}</td>
+                          <td className="p-3">
+                            <span className={`px-2 py-1 rounded text-xs font-bold ${i.dias_atraso > 30 ? 'bg-red-100 text-red-800' : 'bg-yellow-100 text-yellow-800'}`}>
+                              {i.dias_atraso} dias
+                            </span>
+                          </td>
+                          <td className="p-3 font-bold text-red-600">R$ {i.valor.toFixed(2)}</td>
+                          <td className="p-3">
+                            <button 
+                              onClick={() => enviarCobrancaWhatsApp(i.nome, i.whatsapp, i.valor, i.dias_atraso)} 
+                              className="bg-green-600 hover:bg-green-700 text-white px-3 py-1 rounded text-sm font-medium flex items-center gap-1"
+                            >
+                              <MessageCircle size={14}/> Cobrar no WhatsApp
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
         {aba === "balanco" && (
           <div className="bg-white p-4 rounded-xl shadow">
@@ -496,7 +758,7 @@ export default function RelatoriosPage() {
               <>
                 <div className="grid md:grid-cols-3 gap-4 mb-8">
                   <div className="bg-green-50 border border-green-200 p-4 rounded-xl text-center">
-                    <p className="text-sm font-bold text-green-700 uppercase">Receitas (Entradas)</p>
+                    <p className="text-sm font-bold text-green-700 uppercase">Receitas (Líquido CT)</p>
                     <p className="text-3xl font-bold text-green-600 mt-2">R$ {balanco.receitas.toFixed(2)}</p>
                   </div>
                   <div className="bg-red-50 border border-red-200 p-4 rounded-xl text-center">
@@ -513,7 +775,7 @@ export default function RelatoriosPage() {
 
                 <div className="grid md:grid-cols-2 gap-6">
                   <div>
-                    <h3 className="font-bold text-green-700 border-b pb-2 mb-2">Últimas Receitas</h3>
+                    <h3 className="font-bold text-green-700 border-b pb-2 mb-2">Últimas Receitas (Bruto)</h3>
                     <div className="max-h-60 overflow-y-auto text-sm">
                       {balanco.detalheReceitas.slice(0, 10).map((r, i) => (
                         <div key={i} className="flex justify-between p-2 border-b">
@@ -664,29 +926,133 @@ export default function RelatoriosPage() {
 
         {aba === "parceiros" && (
           <div className="bg-white p-4 rounded-xl shadow">
-            <div className="grid md:grid-cols-3 gap-4 mb-4">
+            <div className="grid md:grid-cols-3 gap-4 mb-6">
               <select className="p-2 border rounded" value={parceiroSelecionado} onChange={e => setParceiroSelecionado(e.target.value)}>
                 <option value="">Selecione o parceiro</option>
-                {parceiros.map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}
+                {parceiros.map(p => <option key={p.id} value={p.id}>{p.nome_completo} ({p.percentual_parceiro}%)</option>)}
               </select>
               <input type="date" className="p-2 border rounded" value={dataInicioParceiro} onChange={e => setDataInicioParceiro(e.target.value)} />
               <input type="date" className="p-2 border rounded" value={dataFimParceiro} onChange={e => setDataFimParceiro(e.target.value)} />
             </div>
-            {loadingParceiro && <p>Carregando...</p>}
-            {!loadingParceiro && vendasParceiro.length === 0 && parceiroSelecionado && dataInicioParceiro && dataFimParceiro && <p className="text-gray-500">Nenhuma venda no período.</p>}
-            {vendasParceiro.length > 0 && (
-              <>
-                <div className="overflow-auto">
-                  <table className="w-full border">
-                    <thead className="bg-gray-100"><tr><th>Produto</th><th>Valor</th><th>Data</th></tr></thead>
-                    <tbody>{vendasParceiro.map(v => <tr key={v.id}><td className="p-2">{v.produto}</td><td className="p-2">R$ {v.valor.toFixed(2)}</td><td className="p-2">{new Date(v.data).toLocaleDateString()}</td></tr>)}</tbody>
-                  </table>
-                </div>
-                <div className="mt-4 flex justify-between items-center">
-                  <p className="font-bold text-lg">Total: R$ {totalVendasParceiro.toFixed(2)}</p>
-                  <button onClick={imprimirRelatorioParceiro} className="bg-red-600 text-white px-4 py-2 rounded">Imprimir</button>
-                </div>
-              </>
+
+            <div className="mb-8">
+              <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2 mb-4 border-b pb-2">
+                <Users size={20} className="text-green-600"/> Repasses de Mensalidades
+              </h3>
+
+              {loadingParceiro ? (
+                <p className="text-center py-10"><RefreshCw className="animate-spin inline mr-2"/> Carregando repasses...</p>
+              ) : (
+                <>
+                  {!parceiroSelecionado || !dataInicioParceiro || !dataFimParceiro ? (
+                    <p className="text-gray-500 text-center py-8 bg-gray-50 rounded border border-dashed">Selecione o parceiro e o período para visualizar.</p>
+                  ) : repasses.length === 0 ? (
+                    <p className="text-gray-500 text-center py-8">Nenhuma mensalidade de parceiro paga no período.</p>
+                  ) : (
+                    <>
+                      <div className="grid md:grid-cols-2 gap-4 mb-6">
+                        <div className="bg-red-50 border border-red-200 p-4 rounded-xl text-center">
+                          <p className="text-sm font-bold text-red-700 uppercase">Mensalidades Pendentes de Repasse</p>
+                          <p className="text-3xl font-bold text-red-600 mt-2">R$ {totalPendenteParceiro.toFixed(2)}</p>
+                        </div>
+                        <div className="bg-green-50 border border-green-200 p-4 rounded-xl text-center">
+                          <p className="text-sm font-bold text-green-700 uppercase">Mensalidades Já Repassadas</p>
+                          <p className="text-3xl font-bold text-green-600 mt-2">R$ {totalPagoParceiro.toFixed(2)}</p>
+                        </div>
+                      </div>
+
+                      <div className="overflow-auto mb-4">
+                        <table className="w-full border">
+                          <thead className="bg-gray-100">
+                            <tr>
+                              <th className="p-2 text-left">Data Pgto</th>
+                              <th className="p-2 text-left">Aluno</th>
+                              <th className="p-2 text-left">Mensalidade</th>
+                              <th className="p-2 text-left">Repasse</th>
+                              <th className="p-2 text-left">Status</th>
+                              <th className="p-2 text-left">Ação</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {repasses.map(r => (
+                              <tr key={r.id} className="border-t hover:bg-gray-50">
+                                <td className="p-2">{new Date(r.mensalidades?.data_pagamento).toLocaleDateString()}</td>
+                                <td className="p-2">{r.mensalidades?.alunos?.nome || "Aluno Removido"}</td>
+                                <td className="p-2">R$ {Number(r.mensalidades?.valor || 0).toFixed(2)}</td>
+                                <td className="p-2 font-bold text-green-700">R$ {Number(r.valor_repasse).toFixed(2)}</td>
+                                <td className="p-2">
+                                  <span className={`px-2 py-1 rounded text-xs font-bold ${r.status === 'pago' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
+                                    {r.status.toUpperCase()}
+                                  </span>
+                                  {r.data_repasse && <span className="block text-[10px] text-gray-500 mt-1">Pago em: {new Date(r.data_repasse).toLocaleDateString()}</span>}
+                                </td>
+                                <td className="p-2">
+                                  {r.status === 'pendente' && (
+                                    <button onClick={() => darBaixaRepasse(r.id)} className="bg-green-600 text-white px-3 py-1 rounded text-xs font-bold flex items-center gap-1 hover:bg-green-700">
+                                      <CheckCircle size={14}/> Dar Baixa
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div className="mb-4">
+              <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2 mb-4 border-b pb-2">
+                <ShoppingCart size={20} className="text-blue-600"/> Vendas de Produtos (Loja)
+              </h3>
+
+              {loadingVendas ? (
+                <p className="text-center py-10"><RefreshCw className="animate-spin inline mr-2"/> Carregando vendas...</p>
+              ) : (
+                <>
+                  {!parceiroSelecionado || !dataInicioParceiro || !dataFimParceiro ? null : vendasParceiro.length === 0 ? (
+                    <p className="text-gray-500 text-center py-8">Nenhuma venda de produto no período.</p>
+                  ) : (
+                    <>
+                      <div className="overflow-auto mb-4">
+                        <table className="w-full border">
+                          <thead className="bg-gray-100">
+                            <tr>
+                              <th className="p-2 text-left">Produto</th>
+                              <th className="p-2 text-left">Valor</th>
+                              <th className="p-2 text-left">Data</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {vendasParceiro.map(v => (
+                              <tr key={v.id} className="border-t">
+                                <td className="p-2">{v.produto}</td>
+                                <td className="p-2">R$ {v.valor.toFixed(2)}</td>
+                                <td className="p-2">{new Date(v.data).toLocaleDateString()}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      <div className="flex justify-end">
+                        <p className="font-bold text-lg text-gray-800">Total Vendas: R$ {totalVendasParceiro.toFixed(2)}</p>
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+
+            {(repasses.length > 0 || vendasParceiro.length > 0) && (
+              <div className="mt-6 flex justify-between items-center bg-gray-50 p-3 rounded border">
+                <p className="font-bold text-lg text-gray-800">Total Geral a Repassar: R$ {(totalPendenteParceiro + totalPagoParceiro).toFixed(2)}</p>
+                <button onClick={imprimirRelatorioParceiro} className="bg-green-600 text-white px-4 py-2 rounded font-bold flex items-center gap-2 hover:bg-green-700 transition">
+                  <Printer size={18}/> Imprimir Relatório de Mensalidades
+                </button>
+              </div>
             )}
           </div>
         )}

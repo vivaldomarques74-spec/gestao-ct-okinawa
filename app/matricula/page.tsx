@@ -390,152 +390,192 @@ function MatriculaContent() {
 
   return (
     <div className="max-w-4xl mx-auto p-6 bg-white rounded-xl shadow">
-      <h1 className="text-2xl font-bold mb-6">Nova Matrícula</h1>
-      {!caixaAberto && <div className="bg-red-100 p-3 mb-4 rounded">⚠️ Caixa fechado. Abra o caixa primeiro.</div>}
-      <div className="space-y-4">
-        <div className="grid md:grid-cols-2 gap-3">
-          <input className="p-2 border rounded" placeholder="Nome completo" value={aluno.nome} onChange={e => setAluno({...aluno, nome: e.target.value})} />
-          <input className="p-2 border rounded" placeholder="CPF" value={aluno.cpf} onChange={e => setAluno({...aluno, cpf: e.target.value})} />
-          <input type="date" className="p-2 border rounded" value={aluno.nascimento} onChange={e => setAluno({...aluno, nascimento: e.target.value})} />
-          <input className="p-2 border rounded" placeholder="WhatsApp" value={aluno.whatsapp} onChange={e => setAluno({...aluno, whatsapp: e.target.value})} />
-          <input className="p-2 border rounded" placeholder="Email" value={aluno.email} onChange={e => setAluno({...aluno, email: e.target.value})} />
-          <input className="p-2 border rounded col-span-2" placeholder="Endereço" value={aluno.endereco} onChange={e => setAluno({...aluno, endereco: e.target.value})} />
+      <h1 className="text-2xl font-bold mb-6 text-gray-800">Nova Matrícula</h1>
+      
+      {!caixaAberto && <div className="bg-red-100 border border-red-400 text-red-700 p-4 mb-6 rounded-lg font-medium flex items-center gap-2">⚠️ Caixa fechado. Abra o caixa no menu lateral para liberar as matrículas.</div>}
+
+      <div className="space-y-8">
+        
+        {/* BLOCO 1: DADOS DO ALUNO */}
+        <div className="bg-gray-50 p-5 rounded-xl border border-gray-200">
+          <h2 className="text-lg font-bold text-gray-700 mb-4 border-b pb-2">1. Dados do Aluno</h2>
+          <div className="grid md:grid-cols-2 gap-4">
+            <input className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none" placeholder="Nome completo" value={aluno.nome} onChange={e => setAluno({...aluno, nome: e.target.value})} />
+            <input className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none" placeholder="CPF" value={aluno.cpf} onChange={e => setAluno({...aluno, cpf: e.target.value})} />
+            <div>
+              <label className="block text-xs text-gray-500 mb-1 ml-1">Data de Nascimento</label>
+              <input type="date" className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none" value={aluno.nascimento} onChange={e => setAluno({...aluno, nascimento: e.target.value})} />
+            </div>
+            <input className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none" placeholder="WhatsApp" value={aluno.whatsapp} onChange={e => setAluno({...aluno, whatsapp: e.target.value})} />
+            <input className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none" placeholder="Email" value={aluno.email} onChange={e => setAluno({...aluno, email: e.target.value})} />
+            <input className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none col-span-1" placeholder="Endereço Completo" value={aluno.endereco} onChange={e => setAluno({...aluno, endereco: e.target.value})} />
+          </div>
+
+          <label className="flex items-center gap-2 mt-4 cursor-pointer font-medium text-gray-700 w-fit">
+            <input type="checkbox" className="w-5 h-5 text-red-600 rounded" checked={aluno.menor} onChange={e => setAluno({...aluno, menor: e.target.checked})} /> 
+            O aluno é menor de idade?
+          </label>
+
+          {aluno.menor && (
+            <div className="grid md:grid-cols-2 gap-4 mt-4 bg-white p-4 rounded-lg border border-gray-200">
+              <input className="w-full p-3 border rounded-lg" placeholder="Nome do Responsável" value={aluno.responsavel_nome} onChange={e => setAluno({...aluno, responsavel_nome: e.target.value})} />
+              <input className="w-full p-3 border rounded-lg" placeholder="CPF do Responsável" value={aluno.responsavel_cpf} onChange={e => setAluno({...aluno, responsavel_cpf: e.target.value})} />
+              <input className="w-full p-3 border rounded-lg" placeholder="WhatsApp do Responsável" value={aluno.responsavel_whatsapp} onChange={e => setAluno({...aluno, responsavel_whatsapp: e.target.value})} />
+              <input className="w-full p-3 border rounded-lg" placeholder="Email do Responsável" value={aluno.responsavel_email} onChange={e => setAluno({...aluno, responsavel_email: e.target.value})} />
+            </div>
+          )}
         </div>
 
-        <label className="flex items-center gap-2"><input type="checkbox" checked={aluno.menor} onChange={e => setAluno({...aluno, menor: e.target.checked})} /> Menor de idade</label>
-        {aluno.menor && (
-          <div className="grid md:grid-cols-2 gap-3 pl-4">
-            <input className="p-2 border rounded" placeholder="Nome do Responsável" value={aluno.responsavel_nome} onChange={e => setAluno({...aluno, responsavel_nome: e.target.value})} />
-            <input className="p-2 border rounded" placeholder="CPF do Responsável" value={aluno.responsavel_cpf} onChange={e => setAluno({...aluno, responsavel_cpf: e.target.value})} />
-            <input className="p-2 border rounded" placeholder="WhatsApp Responsável" value={aluno.responsavel_whatsapp} onChange={e => setAluno({...aluno, responsavel_whatsapp: e.target.value})} />
-            <input className="p-2 border rounded" placeholder="Email Responsável" value={aluno.responsavel_email} onChange={e => setAluno({...aluno, responsavel_email: e.target.value})} />
+        {/* BLOCO 2: SAÚDE */}
+        <div className="bg-gray-50 p-5 rounded-xl border border-gray-200">
+          <h2 className="text-lg font-bold text-gray-700 mb-4 border-b pb-2">2. Informações de Saúde</h2>
+          <div className="grid md:grid-cols-2 gap-4">
+            <div className="bg-white p-4 rounded-lg border border-gray-200">
+              <label className="flex items-center gap-2 cursor-pointer font-medium text-gray-700 mb-2">
+                <input type="checkbox" className="w-5 h-5 text-red-600 rounded" checked={aluno.problema_saude} onChange={e => setAluno({...aluno, problema_saude: e.target.checked})} /> 
+                Possui problema de saúde?
+              </label>
+              {aluno.problema_saude && <textarea className="w-full border rounded-lg p-2 text-sm" placeholder="Descreva aqui..." value={aluno.saude_detalhes} onChange={e => setAluno({...aluno, saude_detalhes: e.target.value})} />}
+            </div>
+            <div className="bg-white p-4 rounded-lg border border-gray-200">
+              <label className="flex items-center gap-2 cursor-pointer font-medium text-gray-700 mb-2">
+                <input type="checkbox" className="w-5 h-5 text-red-600 rounded" checked={aluno.usa_remedio} onChange={e => setAluno({...aluno, usa_remedio: e.target.checked})} /> 
+                Faz uso de remédio contínuo?
+              </label>
+              {aluno.usa_remedio && <textarea className="w-full border rounded-lg p-2 text-sm" placeholder="Descreva aqui..." value={aluno.remedio_detalhes} onChange={e => setAluno({...aluno, remedio_detalhes: e.target.value})} />}
+            </div>
           </div>
-        )}
-
-        <div className="border p-3 rounded">
-          <label><input type="checkbox" checked={aluno.problema_saude} onChange={e => setAluno({...aluno, problema_saude: e.target.checked})} /> Problema de saúde</label>
-          {aluno.problema_saude && <textarea className="w-full border rounded mt-1" value={aluno.saude_detalhes} onChange={e => setAluno({...aluno, saude_detalhes: e.target.value})} />}
-          <label className="mt-2 block"><input type="checkbox" checked={aluno.usa_remedio} onChange={e => setAluno({...aluno, usa_remedio: e.target.checked})} /> Uso de remédio</label>
-          {aluno.usa_remedio && <textarea className="w-full border rounded mt-1" value={aluno.remedio_detalhes} onChange={e => setAluno({...aluno, remedio_detalhes: e.target.value})} />}
         </div>
 
-        <div>
-          <div className="flex justify-between items-center mb-2">
-            <label className="font-semibold">Modalidades e Turmas</label>
-            <button type="button" onClick={adicionarModalidade} className="bg-blue-500 text-white px-3 py-1 rounded text-sm">+ Adicionar Modalidade</button>
+        {/* BLOCO 3: MODALIDADES */}
+        <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
+          <div className="flex justify-between items-center mb-4 border-b pb-2">
+            <h2 className="text-lg font-bold text-gray-700">3. Modalidades e Turmas</h2>
+            <button type="button" onClick={adicionarModalidade} className="bg-blue-600 text-white px-3 py-1.5 rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors">+ Adicionar</button>
           </div>
-          {itensMatricula.map((item, idx) => {
-            const turmasDisponiveis = turmasDaModalidade(item.modalidadeId)
-            return (
-              <div key={idx} className="border p-3 rounded mb-2">
-                <div className="flex gap-2 items-center">
-                  <select className="flex-1 p-2 border rounded" value={item.modalidadeId} onChange={e => atualizarModalidade(idx, e.target.value)}>
+          
+          {itensMatricula.length === 0 && <p className="text-sm text-gray-500 text-center py-4">Adicione pelo menos uma modalidade.</p>}
+          
+          <div className="space-y-3">
+            {itensMatricula.map((item, idx) => {
+              const turmasDisponiveis = turmasDaModalidade(item.modalidadeId)
+              return (
+                <div key={idx} className="flex flex-col md:flex-row gap-3 items-center bg-gray-50 p-3 rounded-lg border border-gray-200">
+                  <select className="w-full p-2 border rounded-lg bg-white" value={item.modalidadeId} onChange={e => atualizarModalidade(idx, e.target.value)}>
                     <option value="">Selecione a modalidade</option>
                     {modalidades.map(mod => <option key={mod.id} value={mod.id}>{mod.nome} - R$ {mod.valor_geral}</option>)}
                   </select>
-                  <select className="flex-1 p-2 border rounded" value={item.turmaId} onChange={e => atualizarTurma(idx, e.target.value)} disabled={!item.modalidadeId}>
+                  <select className="w-full p-2 border rounded-lg bg-white" value={item.turmaId} onChange={e => atualizarTurma(idx, e.target.value)} disabled={!item.modalidadeId}>
                     <option value="">Selecione a turma (Opcional)</option>
                     <option value="sem_turma">Sem Turma (Acesso Livre)</option>
                     {turmasDisponiveis.map(t => <option key={t.id} value={t.id}>{t.nome}</option>)}
                   </select>
-                  <button type="button" onClick={() => removerModalidade(idx)} className="bg-red-500 text-white px-3 rounded">X</button>
+                  <button type="button" onClick={() => removerModalidade(idx)} className="bg-red-100 text-red-600 px-4 py-2 rounded-lg font-bold hover:bg-red-200 transition-colors w-full md:w-auto">Remover</button>
                 </div>
-              </div>
-            )
-          })}
-        </div>
-
-        <div className="grid md:grid-cols-2 gap-3">
-          <select className="w-full p-2 border rounded" value={aluno.escola_id} onChange={e => setAluno({...aluno, escola_id: e.target.value})}>
-            <option value="">Nenhuma Escola Parceira</option>
-            {escolas.map(e => <option key={e.id} value={e.id}>{e.nome} - {e.tipo_desconto === "percentual" ? `${e.valor_desconto}%` : `R$ ${e.valor_desconto}`}</option>)}
-          </select>
-          <select className="w-full p-2 border rounded" value={aluno.convenio_id} onChange={e => setAluno({...aluno, convenio_id: e.target.value})}>
-            <option value="">Nenhum convênio</option>
-            {convenios.map(c => <option key={c.id} value={c.id}>{c.nome} - {c.tipo === "percentual" ? `${c.desconto}%` : `R$ ${c.desconto}`}</option>)}
-          </select>
-        </div>
-
-        <div className="border border-red-300 p-4 rounded bg-red-50">
-          <label className="block font-bold text-red-700 mb-2">Desconto Pontual (Opcional)</label>
-          <div className="grid grid-cols-3 gap-2 mb-2">
-             <select className="p-2 border rounded" value={descTipo} onChange={e => setDescTipo(e.target.value)}>
-               <option value="fixo">R$ Fixo (Ex: 30)</option>
-               <option value="percentual">% (Ex: 20)</option>
-             </select>
-             <input type="number" className="p-2 border rounded" placeholder="Valor" value={descValor} onChange={e => setDescValor(e.target.value)} />
+              )
+            })}
           </div>
-          {descValor && (
-            <div className="border-t border-red-200 pt-2">
-              <label className="text-xs font-bold text-gray-500 flex items-center gap-1 mb-1"><Lock size={12}/> Autorização da Diretoria</label>
-              <input type="password" className="w-full p-2 border border-red-300 rounded" placeholder="Senha do Diretor" value={senhaDiretor} onChange={e => setSenhaDiretor(e.target.value)} />
-            </div>
-          )}
         </div>
 
-        <div className="p-4 bg-gray-50 rounded border">
-          <label className="block font-semibold mb-2">Forma de Pagamento</label>
-          <select className="w-full p-2 border rounded mb-3" value={formaPagamento} onChange={e => setFormaPagamento(e.target.value)}>
-            <option>Pix</option><option>Dinheiro</option><option>Cartão</option>
-          </select>
-          
-          {formaPagamento === "Cartão" && (
-            <div className="grid grid-cols-2 gap-2 mb-3">
-              <select className="w-full p-2 border rounded" value={tipoCartao} onChange={e => setTipoCartao(e.target.value)}>
-                <option>Débito</option><option>Crédito</option>
+        {/* BLOCO 4: DESCONTOS E PAGAMENTO */}
+        <div className="grid md:grid-cols-2 gap-6">
+          <div className="bg-gray-50 p-5 rounded-xl border border-gray-200">
+            <h2 className="text-lg font-bold text-gray-700 mb-4 border-b pb-2">4. Descontos e Convênios</h2>
+            <div className="space-y-3">
+              <select className="w-full p-3 border rounded-lg bg-white" value={aluno.escola_id} onChange={e => setAluno({...aluno, escola_id: e.target.value})}>
+                <option value="">Nenhuma Escola Parceira</option>
+                {escolas.map(e => <option key={e.id} value={e.id}>{e.nome} - {e.tipo_desconto === "percentual" ? `${e.valor_desconto}%` : `R$ ${e.valor_desconto}`}</option>)}
               </select>
-              {tipoCartao === "Crédito" && (
-                <select className="w-full p-2 border rounded" value={parcelas} onChange={e => setParcelas(e.target.value)}>
-                  {Array.from({ length: 21 }, (_, i) => i + 1).map(n => (
-                    <option key={n} value={`${n}x`}>{n}x</option>
-                  ))}
-                </select>
+              <select className="w-full p-3 border rounded-lg bg-white" value={aluno.convenio_id} onChange={e => setAluno({...aluno, convenio_id: e.target.value})}>
+                <option value="">Nenhum convênio</option>
+                {convenios.map(c => <option key={c.id} value={c.id}>{c.nome} - {c.tipo === "percentual" ? `${c.desconto}%` : `R$ ${c.desconto}`}</option>)}
+              </select>
+            </div>
+            
+            <div className="mt-4 pt-4 border-t border-gray-300">
+              <label className="block font-bold text-red-700 mb-2 flex items-center gap-1"><Lock size={16}/> Desconto Diretoria (Opcional)</label>
+              <div className="grid grid-cols-2 gap-2 mb-2">
+                 <select className="p-2 border rounded-lg" value={descTipo} onChange={e => setDescTipo(e.target.value)}>
+                   <option value="fixo">R$ Fixo</option>
+                   <option value="percentual">%</option>
+                 </select>
+                 <input type="number" className="p-2 border rounded-lg" placeholder="Valor" value={descValor} onChange={e => setDescValor(e.target.value)} />
+              </div>
+              {descValor && (
+                <input type="password" className="w-full p-2 border border-red-300 rounded-lg bg-red-50" placeholder="Senha do Diretor" value={senhaDiretor} onChange={e => setSenhaDiretor(e.target.value)} />
               )}
             </div>
-          )}
+          </div>
 
-          {(formaPagamento === "Pix" || formaPagamento === "Cartão") && valorFinal > 0 && (
-            <div className="mt-2">
-              <label className="block text-sm font-semibold mb-1 text-red-600">Código de Autorização (Maquininha)</label>
-              <input className="w-full p-2 border border-red-300 rounded" placeholder="Digite o código" value={codigoPagamento} onChange={e => setCodigoPagamento(e.target.value)} />
+          <div className="bg-blue-50 p-5 rounded-xl border border-blue-200">
+            <h2 className="text-lg font-bold text-blue-800 mb-4 border-b border-blue-200 pb-2">5. Forma de Pagamento</h2>
+            <select className="w-full p-3 border rounded-lg mb-3" value={formaPagamento} onChange={e => setFormaPagamento(e.target.value)}>
+              <option>Pix</option><option>Dinheiro</option><option>Cartão</option>
+            </select>
+            
+            {formaPagamento === "Cartão" && (
+              <div className="grid grid-cols-2 gap-2 mb-3">
+                <select className="w-full p-2 border rounded-lg" value={tipoCartao} onChange={e => setTipoCartao(e.target.value)}>
+                  <option>Débito</option><option>Crédito</option>
+                </select>
+                {tipoCartao === "Crédito" && (
+                  <select className="w-full p-2 border rounded-lg" value={parcelas} onChange={e => setParcelas(e.target.value)}>
+                    {Array.from({ length: 21 }, (_, i) => i + 1).map(n => <option key={n} value={`${n}x`}>{n}x</option>)}
+                  </select>
+                )}
+              </div>
+            )}
+
+            {(formaPagamento === "Pix" || formaPagamento === "Cartão") && valorFinal > 0 && (
+              <div className="mt-2">
+                <label className="block text-sm font-semibold mb-1 text-red-600">Cód. Autorização (Maquininha)</label>
+                <input className="w-full p-3 border border-red-300 rounded-lg" placeholder="Digite o código" value={codigoPagamento} onChange={e => setCodigoPagamento(e.target.value)} />
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* BLOCO 5: TERMO E RESUMO FINAL */}
+        <div className="grid md:grid-cols-2 gap-6">
+          <div className="border border-blue-200 p-5 rounded-xl bg-white">
+            <h3 className="font-bold text-blue-800 mb-2 flex items-center gap-2"><FileText size={18}/> Termo de Responsabilidade</h3>
+            <p className="text-sm text-gray-500 mb-3">Gere o termo em PDF, colha a assinatura e marque a caixa abaixo.</p>
+            <button type="button" onClick={gerarTermoPDF} className="w-full bg-blue-600 text-white p-3 rounded-lg flex items-center justify-center gap-2 hover:bg-blue-700 mb-3 font-medium">
+              <FileText size={18}/> Gerar Termo em PDF
+            </button>
+            {termoAceito && (
+              <div className="flex items-center gap-2 text-green-700 bg-green-50 p-2 rounded border border-green-200 mb-3 text-sm">
+                <CheckCircle size={16}/> Termo gerado com sucesso.
+              </div>
+            )}
+            <label className="flex items-start gap-2 text-sm text-gray-700 cursor-pointer">
+              <input type="checkbox" checked={termoAceito} onChange={e => setTermoAceito(e.target.checked)} className="mt-1 w-4 h-4" />
+              <span>Confirmo que o Termo foi assinado.</span>
+            </label>
+          </div>
+
+          <div className="bg-gray-800 text-white p-5 rounded-xl shadow-lg flex flex-col justify-between">
+            <div>
+              <h3 className="text-lg font-bold mb-4 border-b border-gray-600 pb-2">Resumo Financeiro</h3>
+              <div className="space-y-2 text-sm text-gray-300">
+                <div className="flex justify-between"><span>Valor Geral:</span> <span>R$ {valorGeralTotal.toFixed(2)}</span></div>
+                <div className="flex justify-between"><span>Descontos:</span> <span className="text-green-400">- R$ {(valorGeralTotal - (valorFinal - (valorFinal * (infoPagamento.taxaAplicada/100)))).toFixed(2)}</span></div>
+                {infoPagamento.taxaAplicada > 0 && (
+                  <div className="flex justify-between"><span>Juros (Cartão):</span> <span className="text-red-400">+ R$ {(valorFinal * (infoPagamento.taxaAplicada/100)).toFixed(2)}</span></div>
+                )}
+              </div>
             </div>
-          )}
-        </div>
-
-        <div className="border p-4 rounded bg-blue-50 border-blue-200">
-          <h3 className="font-bold text-blue-800 mb-2 flex items-center gap-2"><FileText size={18}/> Termo de Responsabilidade</h3>
-          <p className="text-sm text-gray-600 mb-3">O sistema vai gerar o termo completo com os dados preenchidos. Basta imprimir e colher a assinatura.</p>
-          
-          <button type="button" onClick={gerarTermoPDF} className="w-full bg-blue-600 text-white p-2 rounded flex items-center justify-center gap-2 hover:bg-blue-700">
-            <FileText size={18}/> Gerar e Imprimir Termo (PDF)
-          </button>
-
-          {termoAceito && (
-            <div className="mt-3 flex items-center gap-2 text-green-700 bg-green-100 p-2 rounded">
-              <CheckCircle size={18}/> Termo gerado! O aluno/responsável deve assinar a via impressa.
+            
+            <div className="mt-4 pt-4 border-t border-gray-600">
+              <p className="text-gray-300 text-sm">Total a Pagar</p>
+              <p className="text-3xl font-bold text-green-400 mb-1">R$ {valorFinal.toFixed(2)}</p>
+              {infoPagamento.numParcelas > 1 && <p className="text-sm text-gray-300">em {infoPagamento.numParcelas}x de R$ {infoPagamento.valorParcela.toFixed(2)}</p>}
             </div>
-          )}
-
-          <label className="flex items-start gap-2 text-sm text-gray-700 mt-3">
-            <input type="checkbox" checked={termoAceito} onChange={e => setTermoAceito(e.target.checked)} className="mt-1" />
-            <span>Declaro que o Termo de Responsabilidade foi gerado, lido e assinado pelo aluno/responsável.</span>
-          </label>
+          </div>
         </div>
 
-        <div className="bg-gray-100 p-4 rounded">
-          <p>Valor geral: R$ {valorGeralTotal.toFixed(2)}</p>
-          <p>Desconto Total: R$ {(valorGeralTotal - (valorFinal - (valorFinal * (infoPagamento.taxaAplicada/100)))).toFixed(2)}</p>
-          {infoPagamento.taxaAplicada > 0 && (
-            <p className="text-red-600">Juros de Cartão: R$ {(valorFinal * (infoPagamento.taxaAplicada/100)).toFixed(2)}</p>
-          )}
-          <p className="font-bold text-lg">Total a pagar: R$ {valorFinal.toFixed(2)}</p>
-          {infoPagamento.numParcelas > 1 && (
-            <p className="font-bold text-blue-600">Parcelas: {infoPagamento.numParcelas}x de R$ {infoPagamento.valorParcela.toFixed(2)}</p>
-          )}
-        </div>
-
-        <button onClick={salvarMatricula} disabled={loading || !caixaAberto || !termoAceito} className="w-full bg-red-600 text-white p-3 rounded disabled:opacity-50 font-bold">
-          {loading ? "Salvando..." : "Confirmar Matrícula"}
+        <button onClick={salvarMatricula} disabled={loading || !caixaAberto || !termoAceito} className="w-full bg-red-600 text-white p-4 rounded-xl shadow-md disabled:opacity-50 font-bold text-lg hover:bg-red-700 transition-colors">
+          {loading ? "Processando..." : "Confirmar Matrícula"}
         </button>
       </div>
     </div>
