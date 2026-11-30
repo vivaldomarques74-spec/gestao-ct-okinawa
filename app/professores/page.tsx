@@ -180,7 +180,67 @@ export default function ProfissionaisPage() {
   }
 
   function gerarContratoManualPDF(prof: Profissional) {
-    // (O código do PDF continua o mesmo que você já tem)
+    const doc = new jsPDF()
+    let y = 20
+    const margem = 15
+    const larguraTexto = 170
+
+    const adicionarTexto = (texto: string, isTitulo = false, isNegrito = false) => {
+      doc.setFontSize(isTitulo ? 12 : 10)
+      doc.setFont("helvetica", isNegrito || isTitulo ? "bold" : "normal")
+      const linhas = doc.splitTextToSize(texto, larguraTexto)
+      
+      for (let i = 0; i < linhas.length; i++) {
+        if (y > 270) { doc.addPage(); y = 20 }
+        doc.text(linhas[i], margem, y)
+        y += 6
+      }
+      y += 4 
+    }
+
+    const comissao = prof.vinculos_profissional?.find(v => v.tipo_vinculo === "PROFESSOR")?.percentual_professor || 0
+
+    doc.setFontSize(14)
+    doc.setFont("helvetica", "bold")
+    doc.text("CONTRATO DE PRESTAÇÃO DE SERVIÇOS AUTÔNOMOS", 105, y, { align: "center" })
+    y += 15
+
+    adicionarTexto("CONTRATANTE: CENTRO DE TREINAMENTO OKINAWA – CT OKINAWA, pessoa jurídica de direito privado, com sede à R. Pres. Médici, 278 - Águas Claras, Salvador - BA, 41311-050, neste ato representada por seu responsável legal Arliton Almeida de Jesus.", false, true)
+    adicionarTexto(`CONTRATADO(A): ${prof.nome_completo}, inscrito(a) no CPF nº ${prof.cpf || '---'}, residente e domiciliado(a) à ${prof.endereco || '---'}.`, false, true)
+
+    adicionarTexto("CLÁUSULA 1 – DO OBJETO", true)
+    adicionarTexto(`O presente contrato tem por objeto a prestação de serviços profissionais autônomos pelo(a) CONTRATADO(A), consistentes na ministração de aulas da modalidade ${prof.modalidade || '[MODALIDADE]'}, nas dependências da CONTRATANTE, bem como outras atividades correlatas necessárias ao bom funcionamento das turmas.`)
+    
+    adicionarTexto("CLÁUSULA 2 – DA NATUREZA JURÍDICA", true)
+    adicionarTexto("O presente contrato possui natureza estritamente civil, não gerando, em hipótese alguma, vínculo empregatício entre as partes. Não há subordinação jurídica, controle de jornada típico, exclusividade obrigatória ou qualquer outro elemento caracterizador de relação de emprego.")
+
+    adicionarTexto("CLÁUSULA 3 – DA REMUNERAÇÃO", true)
+    adicionarTexto(`A remuneração será variável, conforme o número de alunos ativos na modalidade. Acordado entre as partes a comissão de ${comissao}% sobre os valores recebidos.`)
+
+    adicionarTexto("CLÁUSULA 4 – DA FORMA DE PAGAMENTO", true)
+    adicionarTexto(`O pagamento será realizado até o dia 10 de cada mês, referente ao período anterior, por meio de transferência via PIX para a chave: ${prof.pix || 'A definir no ato da assinatura'}.`)
+
+    adicionarTexto("CLÁUSULA 5 – DA RESCISÃO", true)
+    adicionarTexto("O presente contrato poderá ser rescindido por qualquer das partes, a qualquer tempo, mediante aviso prévio mínimo de 30 (trinta) dias.")
+
+    if (y > 220) { doc.addPage(); y = 20 }
+    y += 20
+    adicionarTexto("TERMO DE CIÊNCIA E ASSINATURA", true, true)
+    adicionarTexto("Declaro que li, compreendi e estou de acordo com o presente Contrato.")
+    y += 20
+    doc.setLineWidth(0.5)
+    doc.line(30, y, 90, y)
+    doc.line(120, y, 180, y)
+    y += 5
+    doc.setFontSize(10)
+    doc.setFont("helvetica", "bold")
+    doc.text("Arliton Almeida - CT OKINAWA", 30, y)
+    doc.text(`${prof.nome_completo}`, 120, y)
+    doc.setFont("helvetica", "normal")
+    doc.text("Contratante", 30, y + 5)
+    doc.text(`CPF: ${prof.cpf || '---'}`, 120, y + 5)
+
+    doc.save(`Contrato_${prof.nome_completo.replace(/\s+/g, '_')}.pdf`)
   }
 
   return (
@@ -294,6 +354,11 @@ export default function ProfissionaisPage() {
                         </span>
                       </td>
                       <td className="p-3 flex gap-2 flex-wrap">
+                        {vProf && (
+                          <button onClick={() => gerarContratoManualPDF(prof)} className="mini bg-purple-600 flex items-center gap-1">
+                            <FileText size={14}/> Contrato
+                          </button>
+                        )}
                         <button onClick={() => editarProfissional(prof)} className="mini azul">Editar</button>
                         <button onClick={() => alternarStatus(prof)} className={`mini ${prof.situacao === "ativo" ? "bg-yellow-500" : "bg-green-500"}`}>
                           {prof.situacao === "ativo" ? "Inativar" : "Ativar"}
