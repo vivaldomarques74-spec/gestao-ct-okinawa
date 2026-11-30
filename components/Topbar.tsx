@@ -1,3 +1,4 @@
+
 "use client"
 
 import Link from "next/link"
@@ -82,7 +83,9 @@ export default function Topbar() {
     if (confirm("Deseja realmente sair do sistema?")) {
       localStorage.removeItem("auth_token")
       localStorage.removeItem("admin_ok")
-      router.push("/")
+
+      // Redireciona para a tela de login e força o recarregamento da página
+      window.location.href = "/"
     }
   }
 

@@ -25,21 +25,20 @@ export default function LoginGuard({ children }: { children: React.ReactNode }) 
     );
   }
 
-  // Verifica se a URL tem algo depois de /escolas/ (ex: /escolas/ESC-TESTE)
   const isRotaPublicaEscola = pathname?.startsWith("/escolas/") && pathname !== "/escolas" && pathname !== "/escolas/";
 
-  // Rotas que NÃO exigem a senha do sistema (Painel do Parceiro, Presença e Escolas)
+  // REMOVIDO: pathname === "/"
+  // Agora a tela inicial TAMBÉM exige senha, a menos que já esteja logado.
   const isPublicRoute = 
     pathname === "/presenca" || 
     pathname?.startsWith("/parceiros/dashboard") || 
     isRotaPublicaEscola;
 
-  // Se for uma rota pública, permite o acesso
   if (isPublicRoute) {
     return <>{children}</>;
   }
 
-  // Se não for pública e não estiver logado, mostra a tela de senha do sistema
+  // Se não estiver logado e não for uma rota pública, mostra a tela de senha
   if (!isAuthenticated) {
     return <LoginScreen onAuth={() => setIsAuthenticated(true)} />;
   }
@@ -59,7 +58,6 @@ function LoginScreen({ onAuth }: { onAuth: () => void }) {
     setLoading(true);
     setErro("");
 
-    // Simula um pequeno delay para dar feedback visual
     setTimeout(() => {
       if (senha === "1702") {
         localStorage.setItem("auth_token", "true");
@@ -74,7 +72,6 @@ function LoginScreen({ onAuth }: { onAuth: () => void }) {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-950 relative overflow-hidden">
-      {/* Efeitos de fundo (Luzes vermelhas) */}
       <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-red-600 rounded-full blur-[120px] opacity-20"></div>
       <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-red-600 rounded-full blur-[120px] opacity-20"></div>
 
