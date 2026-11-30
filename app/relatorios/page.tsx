@@ -113,20 +113,28 @@ export default function RelatoriosPage() {
   }, [aba, mesBalanco])
 
   async function carregarDadosBase() {
-    // NOVO: Buscar professores da tabela unificada profissionais
-    const { data: profs } = await supabase
-      .from("profissionais")
-      .select(`id, nome_completo, vinculos_profissional!inner (*)`)
-      .eq("vinculos_profissional.tipo_vinculo", "PROFESSOR")
-      .eq("vinculos_profissional.ativo", true)
-      .order("nome_completo")
+    // --- CORREÇÃO AQUI: Busca manual para não depender de JOIN do banco ---
+    const { data: profs } = await supabase.from("profissionais").select("*").order("nome_completo")
+    const { data: vincs } = await supabase.from("vinculos_profissional").select("*")
 
-    const professoresMapeados = (profs || []).map((p: any) => ({
-      id: p.id,
-      nome: p.nome_completo,
-      comissao: p.vinculos_profissional[0]?.percentual_professor || 0
-    }))
+    const professoresMapeados = (profs || []).filter(p => {
+      const v = vincs?.find((v: any) => v.profissional_id === p.id && v.tipo_vinculo === "PROFESSOR")
+      return !!v
+    }).map((p: any) => {
+      const v = vincs?.find((v: any) => v.profissional_id === p.id && v.tipo_vinculo === "PROFESSOR")
+      return { id: p.id, nome: p.nome_completo, comissao: v?.percentual_professor || 0 }
+    })
     setProfessores(professoresMapeados)
+
+    const parceirosMapeados = (profs || []).filter(p => {
+      const v = vincs?.find((v: any) => v.profissional_id === p.id && v.tipo_vinculo === "PARCEIRO")
+      return !!v
+    }).map((p: any) => {
+      const v = vincs?.find((v: any) => v.profissional_id === p.id && v.tipo_vinculo === "PARCEIRO")
+      return { id: p.id, nome_completo: p.nome_completo, percentual_parceiro: v?.percentual_parceiro || 0 }
+    })
+    setParceiros(parceirosMapeados)
+    // ----------------------------------------------------------------------
     
     const { data: turmasData } = await supabase.from("turmas").select("*, modalidades(nome)").eq("status", "ativo")
     setTurmasList(turmasData || [])
@@ -136,19 +144,6 @@ export default function RelatoriosPage() {
     
     const { data: turmasCompletas } = await supabase.from("turmas").select("*, modalidades(*)").eq("status", "ativo")
     setTurmas(turmasCompletas || [])
-    
-    const { data: pars } = await supabase
-      .from("profissionais")
-      .select(`id, nome_completo, vinculos_profissional!inner (*)`)
-      .eq("vinculos_profissional.tipo_vinculo", "PARCEIRO")
-      .eq("vinculos_profissional.ativo", true)
-    
-    const parceirosMapeados = (pars || []).map((p: any) => ({
-      id: p.id,
-      nome_completo: p.nome_completo,
-      percentual_parceiro: p.vinculos_profissional[0]?.percentual_parceiro || 0
-    }))
-    setParceiros(parceirosMapeados)
     
     const { data: saude } = await supabase.from("profissionais_saude").select("*").eq("status", "ativo")
     setProfissionaisSaude(saude || [])
@@ -621,22 +616,26 @@ export default function RelatoriosPage() {
     setLoadingInadimplentes(true)
     const hoje = new Date()
     hoje.setHours(0, 0, 0, 0)
+    const hojeStr = hoje.toLocaleDateString('en-CA')
 
     const { data: mensalidades } = await supabase
       .from("mensalidades")
       .select("*, alunos(nome, whatsapp)")
       .eq("status", "pendente")
-      .lt("vencimento", hoje.toISOString().slice(0, 10))
+      .lt("vencimento", hojeStr)
       .order("vencimento")
 
     const lista = (mensalidades || []).map(m => {
-      const vencimento = new Date(m.vencimento + "T12:00:00")
-      const diffEmDias = Math.floor((hoje.getTime() - vencimento.getTime()) / (1000 * 60 * 60 * 24))
+      const vencimentoStr = String(m.vencimento).split("T")[0]
+      const vencimento = new Date(vencimentoStr + "T12:00:00")
+      const hojeMeiaNoite = new Date(hojeStr + "T12:00:00")
+      const diffEmDias = Math.round((hojeMeiaNoite.getTime() - vencimento.getTime()) / (1000 * 60 * 60 * 24))
+      
       return {
         id: m.aluno_id,
         nome: m.alunos?.nome || "?",
         whatsapp: m.alunos?.whatsapp || "",
-        vencimento: m.vencimento,
+        vencimento: vencimentoStr,
         valor: Number(m.valor),
         dias_atraso: diffEmDias
       }
