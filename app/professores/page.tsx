@@ -2,7 +2,6 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { supabase } from "../../lib/supabase"
 import AdminGuard from "../../components/AdminGuard"
 import { RefreshCw, AlertCircle } from "lucide-react"
 
@@ -52,40 +51,23 @@ export default function ProfissionaisPage() {
     setLoading(true)
     setErro(null)
 
-    const { data: profs, error: err1 } = await supabase
-      .from("profissionais")
-      .select("*")
-      .order("nome_completo")
+    try {
+      const resposta = await fetch("/api/admin?dados=profissionais", {
+        credentials: "include",
+        cache: "no-store"
+      })
+      const resultado = await resposta.json()
 
-    if (err1) {
-      setErro("Erro ao buscar profissionais: " + err1.message)
-      setLoading(false)
-      return
-    }
-
-    const { data: vinculos, error: err2 } = await supabase
-      .from("vinculos_profissional")
-      .select("*")
-
-    if (err2) {
-      setErro("Erro ao buscar vínculos: " + err2.message)
-      setLoading(false)
-      return
-    }
-
-    const listaMapeada = (profs || []).map(p => {
-      const vincs = (vinculos || []).filter(
-        v => v.profissional_id === p.id
-      )
-
-      return {
-        ...p,
-        vinculos_profissional: vincs
+      if (!resposta.ok) {
+        throw new Error(resultado.error || "Erro ao carregar profissionais.")
       }
-    })
 
-    setProfissionais(listaMapeada)
-    setLoading(false)
+      setProfissionais(resultado)
+    } catch (error: any) {
+      setErro(error.message || "Erro ao carregar profissionais.")
+    } finally {
+      setLoading(false)
+    }
   }
 
   function gerarCodigoAcesso() {
@@ -123,142 +105,46 @@ export default function ProfissionaisPage() {
       codigo_acesso: form.codigo_acesso ||
         Math.floor(1000 + Math.random() * 9000).toString(),
       situacao: form.situacao,
-      observacao: form.observacao || null,
+      observacao: form.observacao || null
+    }
+
+    const vinculos: any[] = []
+
+    if (form.isProfessor) {
+      vinculos.push({
+        tipo_vinculo: "PROFESSOR",
+        percentual_professor: comissaoNum,
+        modelo_remuneracao_professor: "percentual"
+      })
+    }
+
+    if (form.isParceiro) {
+      vinculos.push({
+        tipo_vinculo: "PARCEIRO",
+        percentual_parceiro: parcNum
+      })
     }
 
     setSalvando(true)
 
     try {
-      let profissionalId = editandoId
-      let vinculosAntigos: any[] = []
-
-      // 1. Busca os vínculos existentes
-      if (editandoId) {
-        const { data, error } = await supabase
-          .from("vinculos_profissional")
-          .select("*")
-          .eq("profissional_id", editandoId)
-
-        if (error) {
-          throw new Error(
-            "Erro ao consultar vínculos: " + error.message
-          )
-        }
-
-        vinculosAntigos = data || []
-      }
-
-      // 2. Atualiza ou cadastra o profissional
-      if (editandoId) {
-        const { data, error } = await supabase
-          .from("profissionais")
-          .update({
-            ...payload,
-            updated_at: new Date().toISOString()
-          })
-          .eq("id", editandoId)
-          .select("id")
-          .maybeSingle()
-
-        if (error) {
-          throw new Error(
-            "Erro ao atualizar profissional: " + error.message
-          )
-        }
-
-        if (!data) {
-          throw new Error(
-            "Nenhum registro foi atualizado. Verifique o ID e as permissões do Supabase (RLS)."
-          )
-        }
-
-        profissionalId = data.id
-
-      } else {
-        const { data, error } = await supabase
-          .from("profissionais")
-          .insert([payload])
-          .select()
-          .single()
-
-        if (error) {
-          throw new Error(
-            "Erro ao cadastrar profissional: " + error.message
-          )
-        }
-
-        profissionalId = data.id
-      }
-
-      // 3. Prepara os novos vínculos
-      const novosVinculos: any[] = []
-
-      if (form.isProfessor) {
-        novosVinculos.push({
-          profissional_id: profissionalId,
-          tipo_vinculo: "PROFESSOR",
-          percentual_professor: comissaoNum,
-          modelo_remuneracao_professor: "percentual"
+      const resposta = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          action: "salvar",
+          id: editandoId,
+          payload,
+          vinculos
         })
+      })
+
+      const resultado = await resposta.json()
+      if (!resposta.ok) {
+        throw new Error(resultado.error || "Erro ao salvar profissional.")
       }
 
-      if (form.isParceiro) {
-        novosVinculos.push({
-          profissional_id: profissionalId,
-          tipo_vinculo: "PARCEIRO",
-          percentual_parceiro: parcNum
-        })
-      }
-
-      // 4. Remove os vínculos anteriores
-      const { error: erroDelete } = await supabase
-        .from("vinculos_profissional")
-        .delete()
-        .eq("profissional_id", profissionalId)
-
-      if (erroDelete) {
-        throw new Error(
-          "Erro ao atualizar vínculos: " + erroDelete.message
-        )
-      }
-
-      // 5. Insere os novos vínculos
-      const { error: erroInsert } = await supabase
-        .from("vinculos_profissional")
-        .insert(novosVinculos)
-
-      if (erroInsert) {
-        // Tenta restaurar os vínculos anteriores
-        if (vinculosAntigos.length > 0) {
-          const restauracao = vinculosAntigos.map(v => ({
-            profissional_id: v.profissional_id,
-            tipo_vinculo: v.tipo_vinculo,
-            percentual_professor: v.percentual_professor,
-            modelo_remuneracao_professor:
-              v.modelo_remuneracao_professor,
-            percentual_parceiro: v.percentual_parceiro
-          }))
-
-          const { error: erroRestauracao } = await supabase
-            .from("vinculos_profissional")
-            .insert(restauracao)
-
-          if (erroRestauracao) {
-            throw new Error(
-              "Falha ao salvar vínculos: " +
-              erroInsert.message +
-              ". Também houve falha ao restaurar os vínculos antigos: " +
-              erroRestauracao.message
-            )
-          }
-        }
-
-        throw new Error(
-          "Erro ao salvar vínculos: " + erroInsert.message
-        )
-      }
-
-      // 6. Confirma somente após concluir as operações
       alert(
         editandoId
           ? "Profissional atualizado com sucesso!"
@@ -267,15 +153,12 @@ export default function ProfissionaisPage() {
 
       resetForm()
       await carregarProfissionais()
-
     } catch (error: any) {
       console.error("ERRO AO SALVAR PROFISSIONAL:", error)
-
       alert(
         "Não foi possível concluir o salvamento:\n\n" +
         (error.message || "Erro desconhecido")
       )
-
     } finally {
       setSalvando(false)
     }
@@ -329,21 +212,26 @@ export default function ProfissionaisPage() {
   async function excluirProfissional(id: string) {
     if (!confirm("Excluir profissional?")) return
 
-    const { error } = await supabase
-      .from("profissionais")
-      .delete()
-      .eq("id", id)
+    try {
+      const resposta = await fetch(
+        `/api/admin?id=${encodeURIComponent(id)}`,
+        {
+          method: "DELETE",
+          credentials: "include"
+        }
+      )
+      const resultado = await resposta.json()
 
-    if (error) {
+      if (!resposta.ok) {
+        throw new Error(resultado.error || "Erro ao excluir profissional.")
+      }
+
+      if (editandoId === id) resetForm()
+      alert("Profissional excluído com sucesso!")
+      await carregarProfissionais()
+    } catch (error: any) {
       alert("Erro ao excluir: " + error.message)
-      return
     }
-
-    if (editandoId === id) {
-      resetForm()
-    }
-
-    await carregarProfissionais()
   }
 
   // =====================================================
@@ -351,20 +239,25 @@ export default function ProfissionaisPage() {
   // =====================================================
 
   async function alternarStatus(prof: Profissional) {
-    const novoStatus =
-      prof.situacao === "ativo" ? "inativo" : "ativo"
+    const novoStatus = prof.situacao === "ativo" ? "inativo" : "ativo"
 
-    const { error } = await supabase
-      .from("profissionais")
-      .update({ situacao: novoStatus })
-      .eq("id", prof.id)
+    try {
+      const resposta = await fetch("/api/admin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ id: prof.id, situacao: novoStatus })
+      })
+      const resultado = await resposta.json()
 
-    if (error) {
+      if (!resposta.ok) {
+        throw new Error(resultado.error || "Erro ao alterar status.")
+      }
+
+      await carregarProfissionais()
+    } catch (error: any) {
       alert("Erro ao alterar status: " + error.message)
-      return
     }
-
-    await carregarProfissionais()
   }
 
   // =====================================================

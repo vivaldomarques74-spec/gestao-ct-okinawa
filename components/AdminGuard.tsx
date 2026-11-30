@@ -1,3 +1,4 @@
+
 "use client"
 
 import { useEffect, useState } from "react"
@@ -5,29 +6,80 @@ import { Lock } from "lucide-react"
 
 export default function AdminGuard({ children }: { children: React.ReactNode }) {
   const [liberado, setLiberado] = useState(false)
+  const [verificando, setVerificando] = useState(true)
   const [senha, setSenha] = useState("")
   const [erro, setErro] = useState("")
+  const [entrando, setEntrando] = useState(false)
 
   useEffect(() => {
-    const acesso = localStorage.getItem("admin_ok")
-    if (acesso === "true") setLiberado(true)
+    async function verificarSessao() {
+      try {
+        const resposta = await fetch("/api/admin", {
+          credentials: "include",
+          cache: "no-store"
+        })
+        setLiberado(resposta.ok)
+      } catch {
+        setLiberado(false)
+      } finally {
+        setVerificando(false)
+      }
+    }
+
+    verificarSessao()
   }, [])
 
-  const entrar = (e?: React.FormEvent) => {
-    e?.preventDefault()
-    // A MESMA SENHA DO TOPBAR
-    if (senha === "178248@CTOk") {
-      localStorage.setItem("admin_ok", "true")
+  async function entrar(e: React.FormEvent) {
+    e.preventDefault()
+    setErro("")
+    setEntrando(true)
+
+    try {
+      const resposta = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          action: "login",
+          senha
+        })
+      })
+
+      const resultado = await resposta.json()
+
+      if (!resposta.ok) {
+        throw new Error(resultado.error || "Não foi possível entrar.")
+      }
+
       setLiberado(true)
-      setErro("")
-    } else {
-      setErro("Senha inválida")
+      setSenha("")
+    } catch (error: any) {
+      setErro(error.message || "Erro ao autenticar.")
+    } finally {
+      setEntrando(false)
     }
   }
 
-  const sair = () => {
-    localStorage.removeItem("admin_ok")
-    window.location.reload()
+  async function sair() {
+    try {
+      await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ action: "logout" })
+      })
+    } finally {
+      setLiberado(false)
+      window.location.reload()
+    }
+  }
+
+  if (verificando) {
+    return (
+      <div className="min-h-[50vh] flex items-center justify-center text-gray-500">
+        Verificando acesso administrativo...
+      </div>
+    )
   }
 
   if (!liberado) {
@@ -39,27 +91,40 @@ export default function AdminGuard({ children }: { children: React.ReactNode }) 
               <Lock className="text-red-600" size={32} />
             </div>
           </div>
-          <h1 className="text-2xl font-bold mb-2 text-center text-gray-800">Acesso Restrito</h1>
-          <p className="text-gray-500 text-center mb-6">Área exclusiva da diretoria</p>
+
+          <h1 className="text-2xl font-bold mb-2 text-center text-gray-800">
+            Acesso Restrito
+          </h1>
+
+          <p className="text-gray-500 text-center mb-6">
+            Área exclusiva da diretoria
+          </p>
 
           <form onSubmit={entrar} className="space-y-4">
             <input
               type="password"
               placeholder="Digite a senha de administrador"
-              className="w-full p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-red-500 focus:outline-none transition"
+              className="w-full p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-red-500 focus:outline-none"
               value={senha}
               onChange={e => setSenha(e.target.value)}
               autoFocus
+              required
             />
+
             <button
               type="submit"
-              className="w-full bg-red-600 text-white p-3 rounded-xl font-bold hover:bg-red-700 transition shadow-md shadow-red-900/20"
+              disabled={entrando}
+              className="w-full bg-red-600 text-white p-3 rounded-xl font-bold hover:bg-red-700 disabled:opacity-60"
             >
-              Entrar no Painel
+              {entrando ? "Verificando..." : "Entrar no Painel"}
             </button>
           </form>
 
-          {erro && <p className="text-red-500 mt-4 text-center text-sm font-medium">{erro}</p>}
+          {erro && (
+            <p className="text-red-500 mt-4 text-center text-sm font-medium">
+              {erro}
+            </p>
+          )}
         </div>
       </div>
     )
@@ -69,16 +134,18 @@ export default function AdminGuard({ children }: { children: React.ReactNode }) 
     <>
       <div className="bg-gray-900 text-white p-3 px-6 rounded-xl flex justify-between items-center mb-6 shadow-md">
         <div className="flex items-center gap-2 text-sm font-medium">
-          <span className="bg-green-500 w-2 h-2 rounded-full animate-pulse"></span>
+          <span className="bg-green-500 w-2 h-2 rounded-full animate-pulse" />
           Acesso de Administrador Ativo
         </div>
+
         <button
           onClick={sair}
-          className="bg-red-600 hover:bg-red-700 text-white px-4 py-1.5 rounded-lg text-sm font-bold transition-colors"
+          className="bg-red-600 hover:bg-red-700 text-white px-4 py-1.5 rounded-lg text-sm font-bold"
         >
           Sair do Admin
         </button>
       </div>
+
       {children}
     </>
   )

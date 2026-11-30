@@ -2,7 +2,7 @@
 "use client"
 
 import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
+import { usePathname } from "next/navigation"
 import { useState, useEffect } from "react"
 import { 
   Home, DollarSign, UserPlus, ShoppingBag, Calendar, 
@@ -44,47 +44,82 @@ const menuAdmin = [
 
 export default function Topbar() {
   const pathname = usePathname()
-  const router = useRouter()
   const [isAdmin, setIsAdmin] = useState(false)
   const [showModal, setShowModal] = useState(false)
   const [senha, setSenha] = useState("")
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
 
   useEffect(() => {
-    const adminOk = localStorage.getItem("admin_ok")
-    if (adminOk === "true") setIsAdmin(true)
+    async function verificarAdmin() {
+      try {
+        const resposta = await fetch("/api/admin", {
+          credentials: "include",
+          cache: "no-store"
+        })
+        setIsAdmin(resposta.ok)
+      } catch {
+        setIsAdmin(false)
+      }
+    }
+
+    verificarAdmin()
   }, [])
 
-  function handleAdminClick() {
+  async function handleAdminClick() {
     if (isAdmin) {
-      localStorage.removeItem("admin_ok")
-      setIsAdmin(false)
-      if (pathname !== "/dashboard") {
-        window.location.href = "/dashboard"
+      try {
+        await fetch("/api/admin", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ action: "logout" })
+        })
+      } finally {
+        setIsAdmin(false)
+        if (pathname !== "/dashboard") {
+          window.location.href = "/dashboard"
+        }
       }
     } else {
       setShowModal(true)
     }
   }
 
-  function autenticarAdmin(e: React.FormEvent) {
+  async function autenticarAdmin(e: React.FormEvent) {
     e.preventDefault()
-    if (senha === "178248@CTOk") {
-      localStorage.setItem("admin_ok", "true")
+
+    try {
+      const resposta = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ action: "login", senha })
+      })
+
+      const resultado = await resposta.json()
+      if (!resposta.ok) throw new Error(resultado.error || "Senha incorreta!")
+
       setIsAdmin(true)
       setShowModal(false)
       setSenha("")
-    } else {
-      alert("Senha incorreta!")
+    } catch (error: any) {
+      alert(error.message || "Erro ao autenticar administrador.")
     }
   }
 
-  function sairDoSistema() {
-    if (confirm("Deseja realmente sair do sistema?")) {
+  async function sairDoSistema() {
+    if (!confirm("Deseja realmente sair do sistema?")) return
+
+    try {
+      await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ action: "logout" })
+      })
+    } finally {
       localStorage.removeItem("auth_token")
       localStorage.removeItem("admin_ok")
-
-      // Redireciona para a tela de login e força o recarregamento da página
       window.location.href = "/"
     }
   }
