@@ -1,132 +1,80 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { Lock } from "lucide-react"
 
-export default function AdminGuard({
-  children,
-}: {
-  children: React.ReactNode
-}) {
-  const [liberado, setLiberado] =
-    useState(false)
-
-  const [senha, setSenha] =
-    useState("")
-
-  const [erro, setErro] =
-    useState("")
+export default function AdminGuard({ children }: { children: React.ReactNode }) {
+  const [liberado, setLiberado] = useState(false)
+  const [senha, setSenha] = useState("")
+  const [erro, setErro] = useState("")
 
   useEffect(() => {
-    const acesso =
-      localStorage.getItem(
-        "admin_ok"
-      )
-
-    if (
-      acesso === "true"
-    ) {
-      setLiberado(true)
-    }
+    const acesso = localStorage.getItem("admin_ok")
+    if (acesso === "true") setLiberado(true)
   }, [])
 
-  const entrar =
-    () => {
-      // SENHA DO PAINEL ADMINISTRATIVO ALTERADA PARA 178248@CTOk
-      if (
-        senha ===
-        "178248@CTOk"
-      ) {
-        localStorage.setItem(
-          "admin_ok",
-          "true"
-        )
-
-        setLiberado(
-          true
-        )
-
-        setErro("")
-      } else {
-        setErro(
-          "Senha inválida"
-        )
-      }
+  const entrar = (e?: React.FormEvent) => {
+    e?.preventDefault()
+    // A MESMA SENHA DO TOPBAR
+    if (senha === "178248@CTOk") {
+      localStorage.setItem("admin_ok", "true")
+      setLiberado(true)
+      setErro("")
+    } else {
+      setErro("Senha inválida")
     }
+  }
 
-  const sair =
-    () => {
-      localStorage.removeItem(
-        "admin_ok"
-      )
-
-      window.location.reload()
-    }
+  const sair = () => {
+    localStorage.removeItem("admin_ok")
+    window.location.reload()
+  }
 
   if (!liberado) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4">
+      <div className="min-h-[80vh] flex items-center justify-center p-4">
+        <div className="bg-white p-8 rounded-2xl shadow-xl w-full max-w-md border border-gray-100">
+          <div className="flex justify-center mb-6">
+            <div className="bg-red-100 p-3 rounded-full">
+              <Lock className="text-red-600" size={32} />
+            </div>
+          </div>
+          <h1 className="text-2xl font-bold mb-2 text-center text-gray-800">Acesso Restrito</h1>
+          <p className="text-gray-500 text-center mb-6">Área exclusiva da diretoria</p>
 
-        <div className="bg-white text-black p-6 rounded-2xl shadow w-full max-w-md">
+          <form onSubmit={entrar} className="space-y-4">
+            <input
+              type="password"
+              placeholder="Digite a senha de administrador"
+              className="w-full p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-red-500 focus:outline-none transition"
+              value={senha}
+              onChange={e => setSenha(e.target.value)}
+              autoFocus
+            />
+            <button
+              type="submit"
+              className="w-full bg-red-600 text-white p-3 rounded-xl font-bold hover:bg-red-700 transition shadow-md shadow-red-900/20"
+            >
+              Entrar no Painel
+            </button>
+          </form>
 
-          <h1 className="text-xl font-bold mb-4 text-center">
-            Área Administrativa
-          </h1>
-
-          <input
-            type="password"
-            placeholder="Digite a senha"
-            className="w-full p-3 border border-gray-300 rounded-xl mb-3"
-            value={senha}
-            onChange={(
-              e
-            ) =>
-              setSenha(
-                e.target
-                  .value
-              )
-            }
-            onKeyDown={(
-              e
-            ) => {
-              if (
-                e.key ===
-                "Enter"
-              ) {
-                entrar()
-              }
-            }}
-          />
-
-          <button
-            onClick={
-              entrar
-            }
-            className="w-full bg-red-600 text-white p-3 rounded-xl font-semibold hover:bg-red-700 transition"
-          >
-            Entrar
-          </button>
-
-          {erro && (
-            <p className="text-red-500 mt-3 text-center text-sm">
-              {erro}
-            </p>
-          )}
-
+          {erro && <p className="text-red-500 mt-4 text-center text-sm font-medium">{erro}</p>}
         </div>
-
       </div>
     )
   }
 
   return (
     <>
-      <div className="p-3 flex justify-between items-center border-b bg-gray-50 mb-3">
-        <div className="text-sm text-gray-500">
-          Área Administrativa Liberada
+      <div className="bg-gray-900 text-white p-3 px-6 rounded-xl flex justify-between items-center mb-6 shadow-md">
+        <div className="flex items-center gap-2 text-sm font-medium">
+          <span className="bg-green-500 w-2 h-2 rounded-full animate-pulse"></span>
+          Acesso de Administrador Ativo
         </div>
         <button
           onClick={sair}
-          className="bg-red-600 text-white px-4 py-2 rounded-lg text-sm"
+          className="bg-red-600 hover:bg-red-700 text-white px-4 py-1.5 rounded-lg text-sm font-bold transition-colors"
         >
           Sair do Admin
         </button>

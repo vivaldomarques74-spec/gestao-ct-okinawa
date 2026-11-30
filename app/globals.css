@@ -9,4 +9,28 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased; /* Deixa a fonte mais nítida */
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Cor da seleção de texto (para combinar com a marca) */
+::selection {
+  background-color: #dc2626;
+  color: white;
+}
+
+/* Scrollbar global mais fina e elegante */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #d1d5db;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #9ca3af;
 }
