@@ -18,6 +18,7 @@ const menuAtendimento = [
   { href: "/mensalidades", icon: Calendar, label: "Mensalidades" },
   { href: "/pdv", icon: ShoppingBag, label: "PDV" },
   { href: "/saude", icon: CalendarDays, label: "Agenda Saúde" },
+  { href: "/imprimir-recibos", icon: Receipt, label: "Imprimir Recibos" }, // ADICIONADO AQUI
   { href: "/alertas", icon: Bell, label: "Alertas" },
 ]
 
@@ -26,7 +27,6 @@ const menuAdmin = [
   { href: "/despesas", icon: TrendingDown, label: "Despesas" },
   { href: "/registros", icon: Database, label: "Registros" },
   { href: "/relatorios", icon: Users, label: "Relatórios" },
-  { href: "/imprimir-recibos", icon: Receipt, label: "Imprimir Recibos" },
   { href: "/parceiro-matricula", icon: UserCheck, label: "Alunos Parceiros" },
   { href: "/parceiros", icon: Package, label: "Gestão Parceiros" },
   { href: "/escolas", icon: School, label: "Escolas" },
