@@ -23,6 +23,7 @@ type Profissional = {
 
 export default function ProfissionaisPage() {
   const [profissionais, setProfissionais] = useState<Profissional[]>([])
+  const [modalidades, setModalidades] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
@@ -35,7 +36,15 @@ export default function ProfissionaisPage() {
     isParceiro: false, percentualParceiro: "100"
   })
 
-  useEffect(() => { carregarProfissionais() }, [])
+  useEffect(() => { 
+    carregarProfissionais() 
+    carregarModalidades()
+  }, [])
+
+  async function carregarModalidades() {
+    const { data } = await supabase.from("modalidades").select("id, nome").eq("status", "ativo").order("nome")
+    setModalidades(data || [])
+  }
 
   async function carregarProfissionais() {
     setLoading(true)
@@ -189,6 +198,7 @@ export default function ProfissionaisPage() {
 
     const comissao = prof.vinculos_profissional?.find(v => v.tipo_vinculo === "PROFESSOR")?.percentual_professor || 0
 
+    // --- PÁGINA 1: CONTRATO ---
     doc.setFontSize(14)
     doc.setFont("helvetica", "bold")
     doc.text("CONTRATO DE PRESTAÇÃO DE SERVIÇOS AUTÔNOMOS", 105, y, { align: "center" })
@@ -203,19 +213,73 @@ export default function ProfissionaisPage() {
     adicionarTexto("CLÁUSULA 2 – DA NATUREZA JURÍDICA", true)
     adicionarTexto("O presente contrato possui natureza estritamente civil, não gerando, em hipótese alguma, vínculo empregatício entre as partes. Não há subordinação jurídica, controle de jornada típico, exclusividade obrigatória ou qualquer outro elemento caracterizador de relação de emprego.")
 
-    adicionarTexto("CLÁUSULA 3 – DA REMUNERAÇÃO", true)
-    adicionarTexto(`A remuneração será variável, conforme o número de alunos ativos na modalidade. Acordado entre as partes a comissão de ${comissao}% sobre os valores recebidos.`)
+    adicionarTexto("CLÁUSULA 3 – DO PERÍODO DE EXPERIÊNCIA E ADAPTAÇÃO", true)
+    adicionarTexto(`Fica estabelecido um período inicial de 02 (dois) meses, a título de experiência e adaptação. Durante este período, o(a) CONTRATADO(A) fará jus ao recebimento de ${comissao}% (${comissao} por cento) do valor bruto arrecadado com os alunos da modalidade sob sua responsabilidade.`)
 
-    adicionarTexto("CLÁUSULA 4 – DA FORMA DE PAGAMENTO", true)
+    adicionarTexto("CLÁUSULA 4 – DA REMUNERAÇÃO POR PRODUTIVIDADE", true)
+    adicionarTexto(`A remuneração será variável, conforme o número de alunos ativos na modalidade. Acordado entre as partes a comissão de ${comissao}% sobre os valores recebidos.`)
+    adicionarTexto("§1º O cálculo será realizado com base no valor efetivamente recebido dos alunos (Valor Base).")
+    adicionarTexto("§2º IMPORTANTE SOBRE O VALOR BASE: Fica ciente o(a) CONTRATADO(A) de que o valor base para cálculo de repasse refere-se ao valor líquido da modalidade (ex: R$ 120,00), excluindo-se eventuais taxas de operadoras de cartão de crédito. O valor geral (ex: R$ 130,00) é o valor comercial de face cobrado do aluno, sendo a diferença destinada a cobrir custos operacionais e taxas da maquininha.")
+    adicionarTexto("§3º Alunos inadimplentes não serão considerados para fins de cálculo.")
+
+    adicionarTexto("CLÁUSULA 5 – DA FORMA DE PAGAMENTO", true)
     adicionarTexto(`O pagamento será realizado até o dia 10 de cada mês, referente ao período anterior, por meio de transferência via PIX para a chave: ${prof.pix || 'A definir no ato da assinatura'}.`)
 
-    adicionarTexto("CLÁUSULA 5 – DA RESCISÃO", true)
-    adicionarTexto("O presente contrato poderá ser rescindido por qualquer das partes, a qualquer tempo, mediante aviso prévio mínimo de 30 (trinta) dias.")
+    adicionarTexto("CLÁUSULA 6 – DAS OBRIGAÇÕES DO(A) CONTRATADO(A)", true)
+    adicionarTexto("I – Ministrar aulas com qualidade técnica e responsabilidade; II – Zelar pela integridade dos alunos; III – Cumprir horários estabelecidos; IV – Registrar a presença dos alunos em todas as aulas por meio do sistema definido; V – Manter conduta ética e profissional; VI – Preservar a estrutura do CT.")
 
+    adicionarTexto("CLÁUSULA 7 – DA PROTEÇÃO COMERCIAL E NÃO CONCORRÊNCIA", true)
+    adicionarTexto("É vedado ao(à) CONTRATADO(A) realizar captação ativa de alunos vinculados à CONTRATANTE para transferência a outros espaços, bem como exercer atividade concorrente direta nos mesmos dias e horários em que estiver vinculado(a) ao CT. O descumprimento ensejará multa e rescisão imediata.")
+
+    adicionarTexto("CLÁUSULA 8 – LGPD E CONFIDENCIALIDADE", true)
+    adicionarTexto("O(a) CONTRATADO(A) compromete-se a manter absoluto sigilo sobre dados pessoais de alunos, informações financeiras e estratégias comerciais, conforme a Lei Geral de Proteção de Dados (Lei 13.709/2018). É vedado compartilhar ou utilizar tais informações para fins pessoais.")
+
+    adicionarTexto("CLÁUSULA 9 – DO USO DE IMAGEM, VOZ E IDENTIDADE", true)
+    adicionarTexto("O(a) CONTRATADO(A) autoriza, de forma gratuita, irrevogável e irretratável, o uso de sua imagem, voz e nome pela CONTRATANTE para fins institucionais e promocionais, em redes sociais, materiais impressos e plataformas online, por prazo indeterminado, sem qualquer remuneração adicional.")
+
+    adicionarTexto("CLÁUSULA 10 – DA RESCISÃO", true)
+    adicionarTexto("O presente contrato poderá ser rescindido por qualquer das partes, a qualquer tempo, mediante aviso prévio mínimo de 30 (trinta) dias. Em caso de rescisão imotivada pelo CONTRATADO sem o cumprimento do aviso, será devida multa de 50% do valor médio do faturamento mensal.")
+
+    // --- PÁGINA 2: MANUAL DO PROFESSOR ---
+    doc.addPage()
+    y = 20
+    doc.setFontSize(14)
+    doc.setFont("helvetica", "bold")
+    doc.text("MANUAL DO PROFESSOR", 105, y, { align: "center" })
+    y += 15
+
+    adicionarTexto("1. DA POSTURA PROFISSIONAL", true)
+    adicionarTexto("O professor deverá atuar com ética, responsabilidade, disciplina e comprometimento, sendo referência direta de comportamento para os alunos. Deverá manter postura compatível com o ambiente esportivo e educacional, prezando pela integridade física, moral e psicológica dos alunos, bem como pela imagem institucional do CT OKINAWA.")
+
+    adicionarTexto("2. DA ABERTURA E ORGANIZAÇÃO DO ESPAÇO", true)
+    adicionarTexto("O professor designado para abertura do CT deverá comparecer às 07:00, sendo responsável pela preparação do ambiente, incluindo limpeza, organização, verificação da estrutura, sonorização e demais ajustes necessários para o pleno funcionamento das atividades.")
+
+    adicionarTexto("3. DA APRESENTAÇÃO PESSOAL", true)
+    adicionarTexto("O professor deverá estar devidamente uniformizado, utilizando vestimenta compatível com sua modalidade. A apresentação pessoal deve refletir profissionalismo e alinhamento com a identidade do CT.")
+
+    adicionarTexto("4. DA RESPONSABILIDADE COM AS TURMAS", true)
+    adicionarTexto("O professor é integralmente responsável pela condução das aulas, organização das turmas, manutenção da disciplina e aplicação da metodologia, garantindo a segurança dos alunos durante o período de aula.")
+
+    adicionarTexto("5. DOS LIMITES DE ATUAÇÃO", true)
+    adicionarTexto("O professor não poderá: alterar valores de mensalidade; conceder descontos; comercializar produtos sem autorização; utilizar o espaço para fins próprios sem autorização.")
+
+    adicionarTexto("6. DO REGISTRO DE PRESENÇA", true)
+    adicionarTexto("O professor é responsável pelo registro da presença dos alunos em todas as aulas ministradas, por meio do sistema oficial do CT, imediatamente após ou durante a aula. A inserção de informações falsas ou a negligência no registro será considerada falta grave.")
+
+    adicionarTexto("7. DAS FALTAS, SUBSTITUIÇÕES E REPOSIÇÕES", true)
+    adicionarTexto("Toda ausência deve ser comunicada com antecedência. O professor poderá indicar um substituto, desde que alinhado com a coordenação, mantendo a responsabilidade pela aula. Na impossibilidade de substituição, a reposição é obrigatória.")
+
+    adicionarTexto("8. DO CUIDADO COM O AMBIENTE E LGPD", true)
+    adicionarTexto("O professor deverá zelar pelo espaço físico, mantendo a organização e conservação. Qualquer dano deverá ser registrado imediatamente. Além disso, deve manter sigilo absoluto sobre dados de alunos, conforme a LGPD, sendo vedado o compartilhamento de informações pessoais.")
+
+    adicionarTexto("9. DA RESPONSABILIDADE POR ALUNOS FORA DO CT", true)
+    adicionarTexto("Caso o professor, por iniciativa própria, assuma a responsabilidade de acompanhar, transportar ou prestar assistência ao aluno fora das dependências do CT, tal responsabilidade será exclusiva do professor, isentando o CT OKINAWA de qualquer ocorrência.")
+
+    // ASSINATURA ÚNICA NO FINAL DE TUDO
     if (y > 220) { doc.addPage(); y = 20 }
     y += 20
     adicionarTexto("TERMO DE CIÊNCIA E ASSINATURA", true, true)
-    adicionarTexto("Declaro que li, compreendi e estou de acordo com o presente Contrato.")
+    adicionarTexto("Declaro que li, compreendi e estou de acordo com o presente Contrato e Manual do Professor.")
     y += 20
     doc.setLineWidth(0.5)
     doc.line(30, y, 90, y)
@@ -229,7 +293,7 @@ export default function ProfissionaisPage() {
     doc.text("Contratante", 30, y + 5)
     doc.text(`CPF: ${prof.cpf || '---'}`, 120, y + 5)
 
-    doc.save(`Contrato_${prof.nome_completo.replace(/\s+/g, '_')}.pdf`)
+    doc.save(`Contrato_e_Manual_${prof.nome_completo.replace(/\s+/g, '_')}.pdf`)
   }
 
   return (
@@ -243,8 +307,17 @@ export default function ProfissionaisPage() {
           <div className="grid md:grid-cols-2 gap-4">
             <input className="input" placeholder="Nome completo" value={form.nome_completo} onChange={e => setForm({ ...form, nome_completo: e.target.value })} />
             <input className="input" placeholder="CPF" value={form.cpf} onChange={e => setForm({ ...form, cpf: e.target.value })} />
+            
             <input className="input" placeholder="Endereço Completo" value={form.endereco} onChange={e => setForm({ ...form, endereco: e.target.value })} />
-            <input className="input" placeholder="Modalidade (Ex: Karatê)" value={form.modalidade} onChange={e => setForm({ ...form, modalidade: e.target.value })} />
+            
+            {/* NOVO CAMPO: MODALIDADE (SELECT) */}
+            <select className="input" value={form.modalidade} onChange={e => setForm({ ...form, modalidade: e.target.value })}>
+              <option value="">Selecione a Modalidade Principal</option>
+              {modalidades.map(mod => (
+                <option key={mod.id} value={mod.nome}>{mod.nome}</option>
+              ))}
+            </select>
+
             <input className="input" placeholder="Telefone" value={form.telefone} onChange={e => setForm({ ...form, telefone: e.target.value })} />
             <input className="input" placeholder="Chave Pix" value={form.pix} onChange={e => setForm({ ...form, pix: e.target.value })} />
             
@@ -356,7 +429,7 @@ export default function ProfissionaisPage() {
                         <td className="p-4 flex gap-2 flex-wrap">
                           {vProf && (
                             <button onClick={() => gerarContratoManualPDF(prof)} className="bg-purple-100 text-purple-700 hover:bg-purple-200 px-3 py-1 rounded text-sm font-medium transition flex items-center gap-1">
-                              <FileText size={14}/> Contrato
+                              <FileText size={14}/> Contrato + Manual
                             </button>
                           )}
                           <button onClick={() => editarProfissional(prof)} className="bg-blue-100 text-blue-700 hover:bg-blue-200 px-3 py-1 rounded text-sm font-medium transition flex items-center gap-1">
