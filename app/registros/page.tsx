@@ -32,7 +32,7 @@ export default function RegistrosPage() {
   const [formAluno, setFormAluno] = useState<any>({
     nome: "", cpf: "", nascimento: "", whatsapp: "", email: "", endereco: "",
     menor: false,
-    responsavel_nome: "", responsavel_cpf: "", responsavel_whatsapp: "", responsavel_email: "",
+    responsavel_nome: "", responsavel_cpf: "", whatsapp_responsavel: "", responsavel_email: "",
     problema_saude: false, saude_detalhes: "",
     usa_remedio: false, remedio_detalhes: "",
     status: "ativo",
@@ -96,7 +96,7 @@ export default function RegistrosPage() {
       whatsapp: aluno.whatsapp || "", email: aluno.email || "", endereco: aluno.endereco || "",
       menor: aluno.menor || false,
       responsavel_nome: aluno.responsavel_nome || "", responsavel_cpf: aluno.responsavel_cpf || "", 
-      responsavel_whatsapp: aluno.responsavel_whatsapp || "", responsavel_email: aluno.responsavel_email || "",
+      whatsapp_responsavel: aluno.whatsapp_responsavel || "", responsavel_email: aluno.responsavel_email || "",
       problema_saude: aluno.problema_saude || false, saude_detalhes: aluno.saude_detalhes || "",
       usa_remedio: aluno.usa_remedio || false, remedio_detalhes: aluno.remedio_detalhes || "",
       status: aluno.status || "ativo", convenio_id: aluno.convenio_id || "",
@@ -197,7 +197,6 @@ export default function RegistrosPage() {
   async function salvarAluno() {
     if (!alunoEditando) return
     
-    // AQUI ESTÁ A CORREÇÃO: Transforma campos vazios em null para evitar erro de UUID
     const { error } = await supabase.from("alunos").update({
       nome: formAluno.nome, 
       cpf: formAluno.cpf, 
@@ -208,14 +207,14 @@ export default function RegistrosPage() {
       menor: formAluno.menor, 
       responsavel_nome: formAluno.responsavel_nome || null, 
       responsavel_cpf: formAluno.responsavel_cpf || null,
-      responsavel_whatsapp: formAluno.responsavel_whatsapp || null, 
+      whatsapp_responsavel: formAluno.whatsapp_responsavel || null, 
       responsavel_email: formAluno.responsavel_email || null,
       problema_saude: formAluno.problema_saude, 
       saude_detalhes: formAluno.saude_detalhes || null,
       usa_remedio: formAluno.usa_remedio, 
       remedio_detalhes: formAluno.remedio_detalhes || null,
       status: formAluno.status, 
-      convenio_id: formAluno.convenio_id === "" ? null : formAluno.convenio_id, // CONVERSÃO AQUI
+      convenio_id: formAluno.convenio_id === "" ? null : formAluno.convenio_id,
     }).eq("id", alunoEditando.id)
 
     if (error) {
@@ -540,7 +539,7 @@ export default function RegistrosPage() {
                     <div className="grid md:grid-cols-2 gap-3 pl-4">
                       <input className="p-2 border rounded" placeholder="Responsável" value={formAluno.responsavel_nome} onChange={e => setFormAluno({...formAluno, responsavel_nome: e.target.value})} />
                       <input className="p-2 border rounded" placeholder="CPF Responsável" value={formAluno.responsavel_cpf} onChange={e => setFormAluno({...formAluno, responsavel_cpf: e.target.value})} />
-                      <input className="p-2 border rounded" placeholder="WhatsApp Responsável" value={formAluno.responsavel_whatsapp} onChange={e => setFormAluno({...formAluno, responsavel_whatsapp: e.target.value})} />
+                      <input className="p-2 border rounded" placeholder="WhatsApp Responsável" value={formAluno.whatsapp_responsavel} onChange={e => setFormAluno({...formAluno, whatsapp_responsavel: e.target.value})} />
                       <input className="p-2 border rounded" placeholder="Email Responsável" value={formAluno.responsavel_email} onChange={e => setFormAluno({...formAluno, responsavel_email: e.target.value})} />
                     </div>
                   )}

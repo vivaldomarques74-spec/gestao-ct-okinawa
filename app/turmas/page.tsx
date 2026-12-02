@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { supabase } from "../../lib/supabase"
 import AdminGuard from "../../components/AdminGuard"
+import { RefreshCw, AlertCircle } from "lucide-react"
 
 type Turma = {
   id: string
@@ -57,46 +58,39 @@ export default function TurmasPage() {
 
   async function carregarDados() {
     setLoading(true)
-    // Carregar turmas
-    const { data: turmasData, error: turmasError } = await supabase
-      .from("turmas")
-      .select("*")
-      .order("nome")
-    if (turmasError) console.error(turmasError)
-    else setTurmas(turmasData || [])
+    
+    // 1. Carregar turmas
+    const { data: turmasData } = await supabase.from("turmas").select("*").order("nome")
+    setTurmas(turmasData || [])
 
-    // Carregar modalidades ativas
-    const { data: modsData } = await supabase
-      .from("modalidades")
-      .select("id, nome, valor_geral, valor_base")
-      .eq("status", "ativo")
-      .order("nome")
+    // 2. Carregar modalidades ativas
+    const { data: modsData } = await supabase.from("modalidades").select("id, nome, valor_geral, valor_base").eq("status", "ativo").order("nome")
     setModalidades(modsData || [])
 
-    // Carregar professores ativos
-    const { data: profsData } = await supabase
-      .from("professores")
-      .select("id, nome, comissao")
-      .eq("status", "ativo")
-      .order("nome")
-    setProfessores(profsData || [])
+    // 3. Carregar professores (NOVO: Da tabela profissionais + vínculos)
+    const { data: profsData } = await supabase.from("profissionais").select("*").order("nome_completo")
+    const { data: vincsData } = await supabase.from("vinculos_profissional").select("*").eq("tipo_vinculo", "PROFESSOR").eq("ativo", true)
 
+    const professoresMapeados = (profsData || []).filter((p: any) => {
+      const v = vincsData?.find((v: any) => v.profissional_id === p.id)
+      return !!v && p.situacao === "ativo"
+    }).map((p: any) => {
+      const v = vincsData?.find((v: any) => v.profissional_id === p.id)
+      return {
+        id: p.id,
+        nome: p.nome_completo,
+        comissao: v?.percentual_professor || 0
+      }
+    })
+    
+    setProfessores(professoresMapeados)
     setLoading(false)
   }
 
   async function salvarTurma() {
-    if (!form.nome.trim()) {
-      alert("Informe o nome da turma")
-      return
-    }
-    if (!form.modalidade_id) {
-      alert("Selecione a modalidade")
-      return
-    }
-    if (!form.professor_id) {
-      alert("Selecione o professor")
-      return
-    }
+    if (!form.nome.trim()) return alert("Informe o nome da turma")
+    if (!form.modalidade_id) return alert("Selecione a modalidade")
+    if (!form.professor_id) return alert("Selecione o professor")
 
     const payload = {
       nome: form.nome.trim(),
@@ -113,6 +107,7 @@ export default function TurmasPage() {
 
     setSalvando(true)
     let error = null
+    
     if (editandoId) {
       const res = await supabase.from("turmas").update(payload).eq("id", editandoId)
       error = res.error
@@ -151,9 +146,8 @@ export default function TurmasPage() {
   async function excluirTurma(id: string) {
     if (!confirm("Excluir turma? Todas as matrículas e presenças vinculadas serão afetadas.")) return
     const { error } = await supabase.from("turmas").delete().eq("id", id)
-    if (error) {
-      alert("Erro: " + error.message)
-    } else {
+    if (error) alert("Erro: " + error.message)
+    else {
       alert("Turma excluída")
       if (editandoId === id) resetForm()
       carregarDados()
@@ -170,20 +164,12 @@ export default function TurmasPage() {
   function resetForm() {
     setEditandoId(null)
     setForm({
-      nome: "",
-      modalidade_id: "",
-      professor_id: "",
-      dias_semana: "",
-      horario_inicio: "",
-      horario_fim: "",
-      limite_alunos: "",
-      local: "",
-      status: "ativo",
-      observacao: "",
+      nome: "", modalidade_id: "", professor_id: "", dias_semana: "",
+      horario_inicio: "", horario_fim: "", limite_alunos: "", local: "",
+      status: "ativo", observacao: "",
     })
   }
 
-  // Obter nome da modalidade pelo ID
   function getModalidadeNome(id: string) {
     return modalidades.find(m => m.id === id)?.nome || "?"
   }
@@ -197,104 +183,46 @@ export default function TurmasPage() {
       <div className="max-w-6xl mx-auto p-6">
         <h1 className="text-2xl font-bold mb-6">Turmas</h1>
 
-        {/* Formulário */}
         <div className="bg-white rounded-xl shadow p-6 mb-6">
-          <h2 className="text-xl font-bold mb-4">
-            {editandoId ? "Editar Turma" : "Nova Turma"}
-          </h2>
+          <h2 className="text-xl font-bold mb-4">{editandoId ? "Editar Turma" : "Nova Turma"}</h2>
           <div className="grid md:grid-cols-2 gap-4">
-            <input
-              className="input"
-              placeholder="Nome da turma (ex: Karatê Infantil)"
-              value={form.nome}
-              onChange={e => setForm({ ...form, nome: e.target.value })}
-            />
-            <select
-              className="input"
-              value={form.modalidade_id}
-              onChange={e => setForm({ ...form, modalidade_id: e.target.value })}
-            >
+            <input className="input" placeholder="Nome da turma (ex: Karatê Infantil)" value={form.nome} onChange={e => setForm({ ...form, nome: e.target.value })} />
+            
+            <select className="input" value={form.modalidade_id} onChange={e => setForm({ ...form, modalidade_id: e.target.value })}>
               <option value="">Selecione a modalidade</option>
               {modalidades.map(mod => (
-                <option key={mod.id} value={mod.id}>
-                  {mod.nome} (R$ {mod.valor_geral.toFixed(2)} / base R$ {mod.valor_base.toFixed(2)})
-                </option>
+                <option key={mod.id} value={mod.id}>{mod.nome} (R$ {mod.valor_geral.toFixed(2)})</option>
               ))}
             </select>
-            <select
-              className="input"
-              value={form.professor_id}
-              onChange={e => setForm({ ...form, professor_id: e.target.value })}
-            >
+            
+            <select className="input" value={form.professor_id} onChange={e => setForm({ ...form, professor_id: e.target.value })}>
               <option value="">Selecione o professor</option>
               {professores.map(prof => (
-                <option key={prof.id} value={prof.id}>
-                  {prof.nome} (comissão {prof.comissao}%)
-                </option>
+                <option key={prof.id} value={prof.id}>{prof.nome} (comissão {prof.comissao}%)</option>
               ))}
             </select>
-            <input
-              className="input"
-              placeholder="Dias da semana (ex: Segunda e Quarta)"
-              value={form.dias_semana}
-              onChange={e => setForm({ ...form, dias_semana: e.target.value })}
-            />
-            <input
-              className="input"
-              type="time"
-              placeholder="Horário início"
-              value={form.horario_inicio}
-              onChange={e => setForm({ ...form, horario_inicio: e.target.value })}
-            />
-            <input
-              className="input"
-              type="time"
-              placeholder="Horário fim"
-              value={form.horario_fim}
-              onChange={e => setForm({ ...form, horario_fim: e.target.value })}
-            />
-            <input
-              className="input"
-              type="number"
-              placeholder="Limite de alunos"
-              value={form.limite_alunos}
-              onChange={e => setForm({ ...form, limite_alunos: e.target.value })}
-            />
-            <input
-              className="input"
-              placeholder="Local / Sala"
-              value={form.local}
-              onChange={e => setForm({ ...form, local: e.target.value })}
-            />
-            <select
-              className="input"
-              value={form.status}
-              onChange={e => setForm({ ...form, status: e.target.value })}
-            >
+            
+            <input className="input" placeholder="Dias da semana (ex: Segunda e Quarta)" value={form.dias_semana} onChange={e => setForm({ ...form, dias_semana: e.target.value })} />
+            <input className="input" type="time" placeholder="Horário início" value={form.horario_inicio} onChange={e => setForm({ ...form, horario_inicio: e.target.value })} />
+            <input className="input" type="time" placeholder="Horário fim" value={form.horario_fim} onChange={e => setForm({ ...form, horario_fim: e.target.value })} />
+            <input className="input" type="number" placeholder="Limite de alunos" value={form.limite_alunos} onChange={e => setForm({ ...form, limite_alunos: e.target.value })} />
+            <input className="input" placeholder="Local / Sala" value={form.local} onChange={e => setForm({ ...form, local: e.target.value })} />
+            
+            <select className="input" value={form.status} onChange={e => setForm({ ...form, status: e.target.value })}>
               <option value="ativo">Ativo</option>
               <option value="inativo">Inativo</option>
             </select>
-            <textarea
-              className="input col-span-2"
-              rows={3}
-              placeholder="Observações"
-              value={form.observacao}
-              onChange={e => setForm({ ...form, observacao: e.target.value })}
-            />
+            
+            <textarea className="input col-span-2" rows={3} placeholder="Observações" value={form.observacao} onChange={e => setForm({ ...form, observacao: e.target.value })} />
           </div>
           <div className="flex gap-3 mt-6">
             <button onClick={salvarTurma} disabled={salvando} className="btn">
               {salvando ? "Salvando..." : editandoId ? "Salvar Alterações" : "Cadastrar"}
             </button>
-            {editandoId && (
-              <button onClick={resetForm} className="btn cinza">
-                Cancelar
-              </button>
-            )}
+            {editandoId && <button onClick={resetForm} className="btn cinza">Cancelar</button>}
           </div>
         </div>
 
-        {/* Lista de turmas */}
         <div className="bg-white rounded-xl shadow overflow-hidden">
           {loading ? (
             <div className="p-6 text-center">Carregando...</div>
@@ -318,37 +246,18 @@ export default function TurmasPage() {
                     <td className="p-3">{turma.nome}</td>
                     <td className="p-3">{getModalidadeNome(turma.modalidade_id)}</td>
                     <td className="p-3">{getProfessorNome(turma.professor_id)}</td>
+                    <td className="p-3">{turma.horario_inicio && turma.horario_fim ? `${turma.horario_inicio} - ${turma.horario_fim}` : "Não definido"}</td>
                     <td className="p-3">
-                      {turma.horario_inicio && turma.horario_fim
-                        ? `${turma.horario_inicio} - ${turma.horario_fim}`
-                        : "Não definido"}
-                    </td>
-                    <td className="p-3">
-                      <span
-                        className={`px-2 py-1 rounded text-xs ${
-                          turma.status === "ativo"
-                            ? "bg-green-100 text-green-800"
-                            : "bg-red-100 text-red-800"
-                        }`}
-                      >
+                      <span className={`px-2 py-1 rounded text-xs ${turma.status === "ativo" ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"}`}>
                         {turma.status === "ativo" ? "Ativo" : "Inativo"}
                       </span>
                     </td>
                     <td className="p-3 flex gap-2">
-                      <button onClick={() => editarTurma(turma)} className="mini azul">
-                        Editar
-                      </button>
-                      <button
-                        onClick={() => alternarStatus(turma)}
-                        className={`mini ${
-                          turma.status === "ativo" ? "bg-yellow-500" : "bg-green-500"
-                        }`}
-                      >
+                      <button onClick={() => editarTurma(turma)} className="mini azul">Editar</button>
+                      <button onClick={() => alternarStatus(turma)} className={`mini ${turma.status === "ativo" ? "bg-yellow-500" : "bg-green-500"}`}>
                         {turma.status === "ativo" ? "Inativar" : "Ativar"}
                       </button>
-                      <button onClick={() => excluirTurma(turma.id)} className="mini vermelho">
-                        Excluir
-                      </button>
+                      <button onClick={() => excluirTurma(turma.id)} className="mini vermelho">Excluir</button>
                     </td>
                   </tr>
                 ))}
@@ -358,27 +267,10 @@ export default function TurmasPage() {
         </div>
 
         <style jsx>{`
-          .input {
-            width: 100%;
-            padding: 12px;
-            border: 1px solid #ccc;
-            border-radius: 10px;
-          }
-          .btn {
-            background: red;
-            color: white;
-            padding: 12px 18px;
-            border-radius: 10px;
-          }
-          .cinza {
-            background: #666;
-          }
-          .mini {
-            color: white;
-            padding: 6px 12px;
-            border-radius: 8px;
-            font-size: 12px;
-          }
+          .input { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 10px; }
+          .btn { background: red; color: white; padding: 12px 18px; border-radius: 10px; }
+          .cinza { background: #666; }
+          .mini { color: white; padding: 6px 12px; border-radius: 8px; font-size: 12px; }
           .azul { background: #2563eb; }
           .vermelho { background: #dc2626; }
         `}</style>

@@ -1,15 +1,14 @@
-
 "use client"
 
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { useState, useEffect } from "react"
 import { 
   Home, DollarSign, UserPlus, ShoppingBag, Calendar, 
   Bell, BarChart3, Database, Users, Key, 
   Handshake, Package, Boxes, GraduationCap, School, 
   UserCog, Gift, FileText, Stethoscope, 
-  CalendarDays, TrendingDown, UserCheck, Lock, Menu, X, LogOut
+  CalendarDays, TrendingDown, UserCheck, Lock, Menu, X, LogOut, Receipt
 } from "lucide-react"
 
 const menuAtendimento = [
@@ -18,6 +17,7 @@ const menuAtendimento = [
   { href: "/matricula", icon: UserPlus, label: "Matrícula" },
   { href: "/mensalidades", icon: Calendar, label: "Mensalidades" },
   { href: "/pdv", icon: ShoppingBag, label: "PDV" },
+  { href: "/saude", icon: CalendarDays, label: "Agenda Saúde" },
   { href: "/alertas", icon: Bell, label: "Alertas" },
 ]
 
@@ -26,11 +26,11 @@ const menuAdmin = [
   { href: "/despesas", icon: TrendingDown, label: "Despesas" },
   { href: "/registros", icon: Database, label: "Registros" },
   { href: "/relatorios", icon: Users, label: "Relatórios" },
+  { href: "/imprimir-recibos", icon: Receipt, label: "Imprimir Recibos" },
   { href: "/parceiro-matricula", icon: UserCheck, label: "Alunos Parceiros" },
   { href: "/parceiros", icon: Package, label: "Gestão Parceiros" },
   { href: "/escolas", icon: School, label: "Escolas" },
   { href: "/professores", icon: UserCog, label: "Profissionais" },
-  { href: "/saude", icon: CalendarDays, label: "Agenda Saúde" },
   { href: "/profissionais-saude", icon: Stethoscope, label: "Prof. Saúde" },
   { href: "/modalidades", icon: GraduationCap, label: "Modalidades" },
   { href: "/turmas", icon: School, label: "Turmas" },
@@ -44,80 +44,43 @@ const menuAdmin = [
 
 export default function Topbar() {
   const pathname = usePathname()
+  const router = useRouter()
   const [isAdmin, setIsAdmin] = useState(false)
   const [showModal, setShowModal] = useState(false)
   const [senha, setSenha] = useState("")
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
 
   useEffect(() => {
-    async function verificarAdmin() {
-      try {
-        const resposta = await fetch("/api/admin", {
-          credentials: "include",
-          cache: "no-store"
-        })
-        setIsAdmin(resposta.ok)
-      } catch {
-        setIsAdmin(false)
-      }
-    }
-
-    verificarAdmin()
+    const adminOk = localStorage.getItem("admin_ok")
+    if (adminOk === "true") setIsAdmin(true)
   }, [])
 
-  async function handleAdminClick() {
+  function handleAdminClick() {
     if (isAdmin) {
-      try {
-        await fetch("/api/admin", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ action: "logout" })
-        })
-      } finally {
-        setIsAdmin(false)
-        if (pathname !== "/dashboard") {
-          window.location.href = "/dashboard"
-        }
+      localStorage.removeItem("admin_ok")
+      setIsAdmin(false)
+      if (pathname !== "/dashboard") {
+        window.location.href = "/dashboard"
       }
     } else {
       setShowModal(true)
     }
   }
 
-  async function autenticarAdmin(e: React.FormEvent) {
+  function autenticarAdmin(e: React.FormEvent) {
     e.preventDefault()
-
-    try {
-      const resposta = await fetch("/api/admin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ action: "login", senha })
-      })
-
-      const resultado = await resposta.json()
-      if (!resposta.ok) throw new Error(resultado.error || "Senha incorreta!")
-
+    if (senha === "178248@CTOk") {
+      localStorage.setItem("admin_ok", "true")
       setIsAdmin(true)
       setShowModal(false)
       setSenha("")
-    } catch (error: any) {
-      alert(error.message || "Erro ao autenticar administrador.")
+    } else {
+      alert("Senha incorreta!")
     }
   }
 
-  async function sairDoSistema() {
-    if (!confirm("Deseja realmente sair do sistema?")) return
-
-    try {
-      await fetch("/api/admin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ action: "logout" })
-      })
-    } finally {
+  function sairDoSistema() {
+    if (confirm("Deseja realmente sair do sistema?")) {
       localStorage.removeItem("auth_token")
       localStorage.removeItem("admin_ok")
       window.location.href = "/"
@@ -128,7 +91,7 @@ export default function Topbar() {
 
   return (
     <header className="bg-white border-b border-gray-200 sticky top-0 z-50 shadow-sm">
-      <div className="max-w-400 mx-auto px-4 h-16 flex items-center justify-between">
+      <div className="max-w-[1600px] mx-auto px-4 h-16 flex items-center justify-between">
         
         <Link href="/dashboard" className="flex items-center gap-3">
           <div className="bg-red-600 p-1.5 rounded-lg shadow-sm">
@@ -150,12 +113,10 @@ export default function Topbar() {
         </nav>
 
         <div className="flex items-center gap-2">
-          {/* BOTÃO INÍCIO (Tela do Versículo) */}
           <Link href="/" className="hidden md:flex items-center justify-center p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-900 rounded-lg transition-colors" title="Ir para o Início">
             <Home size={20} />
           </Link>
 
-          {/* BOTÃO ADMIN */}
           <button 
             onClick={handleAdminClick}
             className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-bold transition-all border ${isAdmin ? "bg-gray-900 text-white border-gray-900" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"}`}
@@ -164,7 +125,6 @@ export default function Topbar() {
             <span className="hidden md:inline">{isAdmin ? "Sair do Admin" : "Admin"}</span>
           </button>
 
-          {/* BOTÃO SAIR DO SISTEMA */}
           <button 
             onClick={sairDoSistema}
             className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-bold transition-all bg-red-50 text-red-600 hover:bg-red-100"
@@ -182,7 +142,7 @@ export default function Topbar() {
 
       {isAdmin && (
         <div className="hidden lg:block bg-gray-900 border-t border-gray-800">
-          <div className="max-w-400 mx-auto px-4 py-2 flex flex-wrap items-center gap-2">
+          <div className="max-w-[1600px] mx-auto px-4 py-2 flex flex-wrap items-center gap-2">
             <span className="text-xs font-bold text-gray-400 uppercase tracking-wider mr-2 py-1 border-r border-gray-700 pr-4">Administração</span>
             {menuAdmin.map((item) => (
               <Link key={item.href} href={item.href} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${isActive(item.href) ? "bg-red-600 text-white" : "text-gray-300 hover:bg-gray-800 hover:text-white"}`}>
@@ -228,7 +188,7 @@ export default function Topbar() {
       )}
 
       {showModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-100 p-4">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden transform transition-all">
             <div className="bg-gray-900 p-6 text-center">
               <Lock className="mx-auto text-red-500 mb-2" size={32} />

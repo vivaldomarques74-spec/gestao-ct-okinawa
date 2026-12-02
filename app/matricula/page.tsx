@@ -21,7 +21,7 @@ function MatriculaContent() {
   const [aluno, setAluno] = useState({
     nome: "", cpf: "", nascimento: "", whatsapp: "", email: "", endereco: "",
     menor: false,
-    responsavel_nome: "", responsavel_cpf: "", responsavel_whatsapp: "", responsavel_email: "",
+    responsavel_nome: "", responsavel_cpf: "", whatsapp_responsavel: "", responsavel_email: "",
     problema_saude: false, saude_detalhes: "",
     usa_remedio: false, remedio_detalhes: "",
     convenio_id: "",
@@ -236,7 +236,7 @@ function MatriculaContent() {
         menor: aluno.menor,
         responsavel_nome: aluno.responsavel_nome || null,
         responsavel_cpf: aluno.responsavel_cpf || null,
-        responsavel_whatsapp: aluno.responsavel_whatsapp || null,
+        whatsapp_responsavel: aluno.whatsapp_responsavel || null,
         responsavel_email: aluno.responsavel_email || null,
         problema_saude: aluno.problema_saude, saude_detalhes: aluno.saude_detalhes || null,
         usa_remedio: aluno.usa_remedio, remedio_detalhes: aluno.remedio_detalhes || null,
@@ -308,7 +308,7 @@ function MatriculaContent() {
       gerarRecibo(numeroMatricula, formatarMesReferencia(proxMes))
       
       alert(`✅ Matrícula realizada! Nº ${numeroMatricula}`)
-      setAluno({ nome: "", cpf: "", nascimento: "", whatsapp: "", email: "", endereco: "", menor: false, responsavel_nome: "", responsavel_cpf: "", responsavel_whatsapp: "", responsavel_email: "", problema_saude: false, saude_detalhes: "", usa_remedio: false, remedio_detalhes: "", convenio_id: "", escola_id: "" })
+      setAluno({ nome: "", cpf: "", nascimento: "", whatsapp: "", email: "", endereco: "", menor: false, responsavel_nome: "", responsavel_cpf: "", whatsapp_responsavel: "", responsavel_email: "", problema_saude: false, saude_detalhes: "", usa_remedio: false, remedio_detalhes: "", convenio_id: "", escola_id: "" })
       setItensMatricula([])
       setCodigoPagamento("")
       setDescValor("")
@@ -420,7 +420,7 @@ function MatriculaContent() {
             <div className="grid md:grid-cols-2 gap-4 mt-4 bg-white p-4 rounded-lg border border-gray-200">
               <input className="w-full p-3 border rounded-lg" placeholder="Nome do Responsável" value={aluno.responsavel_nome} onChange={e => setAluno({...aluno, responsavel_nome: e.target.value})} />
               <input className="w-full p-3 border rounded-lg" placeholder="CPF do Responsável" value={aluno.responsavel_cpf} onChange={e => setAluno({...aluno, responsavel_cpf: e.target.value})} />
-              <input className="w-full p-3 border rounded-lg" placeholder="WhatsApp do Responsável" value={aluno.responsavel_whatsapp} onChange={e => setAluno({...aluno, responsavel_whatsapp: e.target.value})} />
+              <input className="w-full p-3 border rounded-lg" placeholder="WhatsApp do Responsável" value={aluno.whatsapp_responsavel} onChange={e => setAluno({...aluno, whatsapp_responsavel: e.target.value})} />
               <input className="w-full p-3 border rounded-lg" placeholder="Email do Responsável" value={aluno.responsavel_email} onChange={e => setAluno({...aluno, responsavel_email: e.target.value})} />
             </div>
           )}
